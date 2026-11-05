@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User account document",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "fullName": { "type": "string", "description": "User display name" },
+        "email": { "type": "string", "format": "email", "description": "User email address" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp" }
+      },
+      "required": ["uid", "fullName", "email"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Indian wellness & nutrition profile",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "goals": { "type": "string", "description": "Comma-separated wellness goals" },
+        "dietaryPattern": { "type": "string", "description": "Vegetarian, Vegan, Jain, Eggetarian, Non-vegetarian" },
+        "regionalPreferences": { "type": "string", "description": "Comma-separated preferred Indian regions" },
+        "spiceLevel": { "type": "string", "description": "Mild, Medium, or Spicy" },
+        "age": { "type": "number", "description": "Optional age" },
+        "heightCm": { "type": "number", "description": "Optional height in cm" },
+        "weightKg": { "type": "number", "description": "Optional weight in kg" },
+        "activityLevel": { "type": "string", "description": "Activity level" },
+        "allergies": { "type": "string", "description": "Comma-separated declared food allergens" },
+        "exclusions": { "type": "string", "description": "Comma-separated ingredient exclusions" },
+        "confirmedPantry": { "type": "string", "description": "Confirmed pantry items" },
+        "confirmedEquipment": { "type": "string", "description": "Confirmed cookware" },
+        "waterTarget": { "type": "number", "description": "Daily water target in ml" },
+        "stepTarget": { "type": "number", "description": "Daily step target" },
+        "targetCalories": { "type": "number", "description": "Approved daily calorie target" }
+      },
+      "required": ["uid", "dietaryPattern"]
+    },
+    "Food": {
+      "title": "Food",
+      "description": "Structured Indian food item",
+      "type": "object",
+      "properties": {
+        "foodId": { "type": "string", "description": "Unique food ID" },
+        "name": { "type": "string", "description": "Food name" },
+        "regionalNames": { "type": "string", "description": "Hindi or regional aliases" },
+        "category": { "type": "string", "description": "Food category" },
+        "caloriesPer100g": { "type": "number", "description": "Calories per 100g" },
+        "proteinPer100g": { "type": "number", "description": "Protein per 100g" },
+        "carbsPer100g": { "type": "number", "description": "Carbohydrates per 100g" },
+        "fatPer100g": { "type": "number", "description": "Fat per 100g" },
+        "fiberPer100g": { "type": "number", "description": "Fiber per 100g" },
+        "defaultUnit": { "type": "string", "description": "Default unit" },
+        "gramsPerDefaultUnit": { "type": "number", "description": "Grams per unit" },
+        "preparationState": { "type": "string", "description": "Cooked, Raw, Boiled, Roasted" },
+        "allergenTags": { "type": "string", "description": "Allergens" },
+        "dietaryTags": { "type": "string", "description": "Dietary tags" },
+        "source": { "type": "string", "description": "Data source" },
+        "version": { "type": "string", "description": "Version string" }
+      },
+      "required": ["foodId", "name", "category"]
+    },
+    "Recipe": {
+      "title": "Recipe",
+      "description": "Predefined authentic Indian recipe",
+      "type": "object",
+      "properties": {
+        "recipeId": { "type": "string", "description": "Unique recipe ID" },
+        "name": { "type": "string", "description": "Recipe title" },
+        "regionalCuisine": { "type": "string", "description": "Regional cuisine" },
+        "mealType": { "type": "string", "description": "Breakfast, Lunch, Dinner, Snack" },
+        "ingredients": { "type": "string", "description": "Ingredients with measures" },
+        "cookware": { "type": "string", "description": "Required cookware" },
+        "prepTimeMinutes": { "type": "number", "description": "Prep time" },
+        "cookTimeMinutes": { "type": "number", "description": "Cook time" },
+        "instructions": { "type": "string", "description": "Step-by-step instructions" },
+        "servingSize": { "type": "string", "description": "Serving size description" },
+        "caloriesPerServing": { "type": "number", "description": "Calories per serving" },
+        "proteinPerServing": { "type": "number", "description": "Protein per serving" },
+        "carbsPerServing": { "type": "number", "description": "Carbs per serving" },
+        "fatPerServing": { "type": "number", "description": "Fat per serving" },
+        "fiberPerServing": { "type": "number", "description": "Fiber per serving" },
+        "dietaryTags": { "type": "string", "description": "Dietary tags" },
+        "allergenTags": { "type": "string", "description": "Allergen tags" },
+        "spiceLevel": { "type": "string", "description": "Spice level" }
+      },
+      "required": ["recipeId", "name", "regionalCuisine", "mealType"]
+    },
+    "MealLog": {
+      "title": "MealLog",
+      "description": "User logged meal record",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "description": "Unique log ID" },
+        "uid": { "type": "string", "description": "User ID" },
+        "mealType": { "type": "string", "description": "Breakfast, Lunch, Dinner, Snack" },
+        "dateString": { "type": "string", "description": "YYYY-MM-DD" },
+        "foodName": { "type": "string", "description": "Logged food name" },
+        "portionQuantity": { "type": "number", "description": "Quantity" },
+        "portionUnit": { "type": "string", "description": "Unit" },
+        "calculatedGrams": { "type": "number", "description": "Calculated grams" },
+        "calories": { "type": "number", "description": "Calories" },
+        "protein": { "type": "number", "description": "Protein" },
+        "carbs": { "type": "number", "description": "Carbs" },
+        "fat": { "type": "number", "description": "Fat" },
+        "fiber": { "type": "number", "description": "Fiber" },
+        "confirmed": { "type": "boolean", "description": "Confirmed status" }
+      },
+      "required": ["logId", "uid", "mealType", "dateString", "foodName"]
+    },
+    "WaterLog": {
+      "title": "WaterLog",
+      "description": "User water intake entry",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "description": "Unique log ID" },
+        "uid": { "type": "string", "description": "User ID" },
+        "dateString": { "type": "string", "description": "YYYY-MM-DD" },
+        "amount": { "type": "number", "description": "Amount logged" },
+        "unit": { "type": "string", "description": "ml" }
+      },
+      "required": ["logId", "uid", "dateString", "amount"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "User step activity log",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "description": "Unique log ID" },
+        "uid": { "type": "string", "description": "User ID" },
+        "dateString": { "type": "string", "description": "YYYY-MM-DD" },
+        "steps": { "type": "number", "description": "Number of steps" }
+      },
+      "required": ["logId", "uid", "dateString", "steps"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "#/entities/User",
+      "description": "User profile collection"
+    },
+    "/userProfiles/{userId}": {
+      "schema": "#/entities/UserProfile",
+      "description": "User detailed wellness profile"
+    },
+    "/foods/{foodId}": {
+      "schema": "#/entities/Food",
+      "description": "Preloaded reference food composition database"
+    },
+    "/recipes/{recipeId}": {
+      "schema": "#/entities/Recipe",
+      "description": "Preloaded authentic Indian recipe library"
+    },
+    "/mealLogs/{logId}": {
+      "schema": "#/entities/MealLog",
+      "description": "User logged meal records"
+    },
+    "/waterLogs/{logId}": {
+      "schema": "#/entities/WaterLog",
+      "description": "User water intake records"
+    },
+    "/activityLogs/{logId}": {
+      "schema": "#/entities/ActivityLog",
+      "description": "User daily step activity records"
+    }
+  }
+}

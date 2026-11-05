@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // User account document
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // User wellness & dietary profile
+    match /userProfiles/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // Reference Food Composition Database (Read-only for authenticated users)
+    match /foods/{foodId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    // Reference Indian Recipe Library (Read-only for authenticated users)
+    match /recipes/{recipeId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    // Personal Meal Logs
+    match /mealLogs/{logId} {
+      allow read, delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.uid == request.auth.uid;
+      allow update: if isAuthenticated() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+    }
+
+    // Personal Water Intake Logs
+    match /waterLogs/{logId} {
+      allow read, delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.uid == request.auth.uid;
+      allow update: if isAuthenticated() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+    }
+
+    // Personal Activity Step Logs
+    match /activityLogs/{logId} {
+      allow read, delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.uid == request.auth.uid;
+      allow update: if isAuthenticated() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+    }
+  }
+}

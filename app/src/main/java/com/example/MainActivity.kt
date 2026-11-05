@@ -1,0 +1,116 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.AppDestination
+import com.example.ui.MainViewModel
+import com.example.ui.auth.AuthScreen
+import com.example.ui.components.MindfulBottomNav
+import com.example.ui.home.HomeScreen
+import com.example.ui.logging.QuickLogDialog
+import com.example.ui.meals.MealsScreen
+import com.example.ui.onboarding.OnboardingScreen
+import com.example.ui.progress.ProgressScreen
+import com.example.ui.profile.ProfileScreen
+import com.example.ui.theme.MindfulDietTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val viewModel: MainViewModel = viewModel()
+            val profile by viewModel.currentUserProfile.collectAsState()
+            val destination by viewModel.currentDestination.collectAsState()
+            val snackbarMessage by viewModel.snackbarMessage.collectAsState()
+            val showQuickLog by viewModel.showQuickLogDialog.collectAsState()
+
+            val isDark = profile?.darkModeTheme ?: false
+            val isHighContrast = profile?.highContrastTheme ?: false
+
+            MindfulDietTheme(darkTheme = isDark, highContrast = isHighContrast) {
+                val snackbarHostState = remember { SnackbarHostState() }
+
+                LaunchedEffect(snackbarMessage) {
+                    snackbarMessage?.let {
+                        snackbarHostState.showSnackbar(it)
+                        viewModel.clearSnackbar()
+                    }
+                }
+
+                when (destination) {
+                    AppDestination.AUTH -> {
+                        AuthScreen(viewModel = viewModel)
+                    }
+                    AppDestination.ONBOARDING -> {
+                        OnboardingScreen(viewModel = viewModel)
+                    }
+                    AppDestination.HOME,
+                    AppDestination.MEALS,
+                    AppDestination.PROGRESS,
+                    AppDestination.PROFILE -> {
+                        // Handle back navigation to Home tab
+                        BackHandler(enabled = destination != AppDestination.HOME) {
+                            viewModel.navigateTo(AppDestination.HOME)
+                        }
+
+                        Scaffold(
+                            bottomBar = {
+                                MindfulBottomNav(
+                                    currentDestination = destination,
+                                    onNavigate = { viewModel.navigateTo(it) },
+                                    onQuickLogClick = {
+                                        viewModel.quickLogPreselectedMealType.value = "Lunch"
+                                        viewModel.showQuickLogDialog.value = true
+                                    }
+                                )
+                            },
+                            snackbarHost = { SnackbarHost(snackbarHostState) },
+                            modifier = Modifier.fillMaxSize()
+                        ) { innerPadding ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(innerPadding)
+                                    .background(MaterialTheme.colorScheme.background)
+                            ) {
+                                when (destination) {
+                                    AppDestination.HOME -> HomeScreen(viewModel = viewModel)
+                                    AppDestination.MEALS -> MealsScreen(viewModel = viewModel)
+                                    AppDestination.PROGRESS -> ProgressScreen(viewModel = viewModel)
+                                    AppDestination.PROFILE -> ProfileScreen(viewModel = viewModel)
+                                    else -> HomeScreen(viewModel = viewModel)
+                                }
+                            }
+                        }
+
+                        // Quick Log Dialog
+                        if (showQuickLog) {
+                            QuickLogDialog(viewModel = viewModel)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
