@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- Ignore third-party version updates to maintain pinned compatibility group -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+
+    <!-- recaptcha_site_key is accessed by reflection by Firebase App Check -->
+    <issue id="UnusedResources">
+        <ignore path="**/firebase_applet_config.xml" />
+    </issue>
+
+    <!-- App launcher shape satisfies custom adaptive icon branding -->
+    <issue id="IconLauncherShape" severity="ignore" />
+</lint>

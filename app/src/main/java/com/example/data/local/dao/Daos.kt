@@ -26,6 +26,12 @@ interface UserDao {
     @Query("SELECT * FROM users WHERE id = :userId LIMIT 1")
     suspend fun getUserById(userId: String): UserEntity?
 
+    @Query("SELECT * FROM users WHERE id = :userId LIMIT 1")
+    fun getUserByIdFlow(userId: String): Flow<UserEntity?>
+
+    @Query("UPDATE users SET fullName = :newName WHERE id = :userId")
+    suspend fun updateFullName(userId: String, newName: String)
+
     @Query("UPDATE users SET passwordHash = :newHash WHERE id = :userId")
     suspend fun updatePassword(userId: String, newHash: String)
 

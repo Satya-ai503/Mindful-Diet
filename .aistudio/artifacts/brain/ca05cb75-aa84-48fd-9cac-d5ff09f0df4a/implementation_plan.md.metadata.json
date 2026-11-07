@@ -1,0 +1,6 @@
+{
+  "summary":  "Comprehensive architectural and implementation plan for the Gemini-Only AI integration in Mindful Diet. Covers existing application audit, Gemini 3.8 Flash primary and Gemini 3.5 Flash-Lite fallback model architecture, conversational food guidance chat sheet in AI Studio, automatic ICMR-validated ingredient substitutions with diff display, fail-closed deterministic validation (R-01 to R-08), and clinical nutrition calculation.",
+  "updatedAt":  "2026-11-07T13:03:30.293470518Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <resources>
     <string name="firestore_database_id" translatable="false">ai-studio-android-mindfuld-ca05cb75-aa84-48fd-9cac-d5ff09f0df4a</string>
+    <string name="recaptcha_site_key" translatable="false">6LfjNhQuAAAAACyljQUE5LSSEQ5hFlvb-GQJLY0G</string>
 </resources>

@@ -5,6 +5,7 @@ import android.util.Log
 import com.example.R
 import com.example.data.local.entity.ActivityLogEntity
 import com.example.data.local.entity.MealLogEntity
+import com.example.data.local.entity.UserEntity
 import com.example.data.local.entity.UserProfileEntity
 import com.example.data.local.entity.WaterLogEntity
 import com.google.firebase.Firebase
@@ -18,6 +19,23 @@ class FirestoreSyncManager(private val context: Context) {
     private val db: FirebaseFirestore by lazy {
         val databaseId = context.getString(R.string.firestore_database_id)
         FirebaseFirestore.getInstance(databaseId)
+    }
+
+    suspend fun syncUser(user: UserEntity) {
+        try {
+            val docRef = db.collection("users").document(user.id)
+            val data = mapOf(
+                "uid" to user.id,
+                "fullName" to user.fullName,
+                "email" to user.email,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(data, SetOptions.merge()).await()
+            Log.d("FirestoreSync", "Successfully synced user account document to Firestore")
+        } catch (e: Exception) {
+            Log.w("FirestoreSync", "Offline or failed to sync user document: ${e.message}")
+        }
     }
 
     suspend fun syncUserProfile(profile: UserProfileEntity) {

@@ -1,6 +1,9 @@
 package com.example.ui.auth
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +49,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -110,32 +114,24 @@ fun AuthScreen(viewModel: MainViewModel) {
         ) {
             Spacer(modifier = Modifier.height(16.dp))
 
-            // App Brand Header
-            Box(
-                modifier = Modifier
-                    .size(68.dp)
-                    .background(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(20.dp)
-                    ),
-                contentAlignment = Alignment.Center
+            // App Brand Header with Official Logo
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.padding(bottom = 8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Spa,
+                Image(
+                    painter = painterResource(id = R.drawable.ic_mindful_logo),
                     contentDescription = "Mindful Diet Logo",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier
+                        .size(108.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .testTag("app_logo")
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = "Mindful Diet",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Spacer(modifier = Modifier.height(10.dp))
 
             Text(
                 text = "India-First Wellness & Culturally Rooted Nutrition",
@@ -387,6 +383,8 @@ fun AuthScreen(viewModel: MainViewModel) {
                                     }
                                 } catch (e: GetCredentialCancellationException) {
                                     // User cancelled
+                                } catch (e: NoCredentialException) {
+                                    errorMessage = "No Google accounts found. Please add a Google account on this device."
                                 } catch (e: Exception) {
                                     errorMessage = e.localizedMessage ?: "Google Sign-In failed"
                                 } finally {

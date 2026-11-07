@@ -20,6 +20,10 @@ import com.example.domain.FoodFitEngine
 import com.example.domain.NutritionCalculator
 import com.example.domain.RecipeEvaluation
 import com.example.domain.RecipeRecommendationEngine
+import com.example.domain.ai.AiFoodFitProposal
+import com.example.domain.ai.AiOrchestrator
+import com.example.domain.ai.ChatMessage
+import com.example.domain.ai.ValidatedRecipe
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,11 +37,37 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
+sealed interface AiFoodFitUiState {
+    data object Idle : AiFoodFitUiState
+    data object Loading : AiFoodFitUiState
+    data class Success(val assessment: FoodFitAssessment, val proposal: AiFoodFitProposal) : AiFoodFitUiState
+    data class Error(val message: String) : AiFoodFitUiState
+}
+
+sealed interface AiRecipeUiState {
+    data object Idle : AiRecipeUiState
+    data object Loading : AiRecipeUiState
+    data class Success(val recipes: List<ValidatedRecipe>) : AiRecipeUiState
+    data class Error(val message: String) : AiRecipeUiState
+}
+
+data class AiChatUiState(
+    val messages: List<ChatMessage> = listOf(
+        ChatMessage(
+            isFromUser = false,
+            text = "Namaste! I am your Mindful Diet Chef & Ayurvedic Guide. Ask me about recipe adjustments, Ayurvedic properties, or smart ingredient substitutions."
+        )
+    ),
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null
+)
+
 enum class AppDestination {
     AUTH,
     ONBOARDING,
     HOME,
     MEALS,
+    AI_STUDIO,
     PROGRESS,
     PROFILE
 }
@@ -64,14 +94,18 @@ data class DayTrend(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database = AppDatabase.getDatabase(application, viewModelScope)
-    val authRepo = AuthRepository(database, application)
-    val dietRepo = MindfulDietRepository(database, com.example.data.cloud.FirestoreSyncManager(application))
+    val syncManager = com.example.data.cloud.FirestoreSyncManager(application)
+    val authRepo = AuthRepository(database, syncManager, application)
+    val dietRepo = MindfulDietRepository(database, syncManager)
 
     private val _currentDestination = MutableStateFlow(AppDestination.AUTH)
     val currentDestination: StateFlow<AppDestination> = _currentDestination.asStateFlow()
 
     private val _activeUserId = MutableStateFlow<String?>(authRepo.getActiveUserId())
     val activeUserId: StateFlow<String?> = _activeUserId.asStateFlow()
+
+    private val _currentUser = MutableStateFlow<UserEntity?>(null)
+    val currentUser: StateFlow<UserEntity?> = _currentUser.asStateFlow()
 
     private val _currentUserProfile = MutableStateFlow<UserProfileEntity?>(null)
     val currentUserProfile: StateFlow<UserProfileEntity?> = _currentUserProfile.asStateFlow()
@@ -131,6 +165,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun checkExistingSession() {
         val uid = authRepo.getActiveUserId()
         if (uid != null) {
+            val user = authRepo.getUser(uid)
+            _currentUser.value = user
             val profile = dietRepo.getProfile(uid)
             if (profile != null) {
                 _activeUserId.value = uid
@@ -165,6 +201,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val uid = _activeUserId.value ?: return
         val date = _currentDate.value
         viewModelScope.launch {
+            val user = authRepo.getUser(uid)
+            _currentUser.value = user
+
             val profile = dietRepo.getProfile(uid)
             _currentUserProfile.value = profile
 
@@ -230,6 +269,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             when (val res = authRepo.register(fullName, email, pass, confirm)) {
                 is AuthResult.Success -> {
                     _activeUserId.value = res.user.id
+                    _currentUser.value = res.user
                     val prof = dietRepo.getProfile(res.user.id)
                     _currentUserProfile.value = prof
                     _currentDestination.value = AppDestination.ONBOARDING
@@ -247,6 +287,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             when (val res = authRepo.login(email, pass)) {
                 is AuthResult.Success -> {
                     _activeUserId.value = res.user.id
+                    _currentUser.value = res.user
                     val prof = dietRepo.getProfile(res.user.id)
                     _currentUserProfile.value = prof
                     if (prof != null && prof.isOnboarded) {
@@ -267,16 +308,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun handleGoogleAuthSuccess(uid: String, email: String, name: String) {
         viewModelScope.launch {
             var user = database.userDao().getUserById(uid)
+            val displayName = name.ifBlank {
+                email.substringBefore("@").replace(".", " ").split(" ").joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+            }
             if (user == null) {
                 val newUser = UserEntity(
                     id = uid,
                     email = email,
-                    fullName = name.ifEmpty { "Mindful User" },
+                    fullName = displayName,
                     passwordHash = "GOOGLE_AUTH"
                 )
                 database.userDao().insertUser(newUser)
+                syncManager.syncUser(newUser)
                 user = newUser
+            } else if (user.fullName == "Mindful User" || user.fullName.isBlank()) {
+                database.userDao().updateFullName(uid, displayName)
+                user = user.copy(fullName = displayName)
+                syncManager.syncUser(user)
             }
+            _currentUser.value = user
+
             var prof = dietRepo.getProfile(uid)
             if (prof == null) {
                 prof = UserProfileEntity(
@@ -302,7 +353,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _currentDestination.value = AppDestination.ONBOARDING
             }
             refreshTodayData()
-            showMessage("Signed in with Google as ${user?.fullName ?: name}")
+            showMessage("Signed in as ${user?.fullName ?: displayName}")
         }
     }
 
@@ -316,9 +367,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun handleLogout() {
         authRepo.logout()
         _activeUserId.value = null
+        _currentUser.value = null
         _currentUserProfile.value = null
         _currentDestination.value = AppDestination.AUTH
         showMessage("Logged out successfully.")
+    }
+
+    fun updateUserName(newName: String) {
+        val uid = _activeUserId.value ?: return
+        viewModelScope.launch {
+            authRepo.updateFullName(uid, newName)
+            val updated = authRepo.getUser(uid)
+            _currentUser.value = updated
+            showMessage("Name updated to $newName")
+        }
     }
 
     fun handleDeleteAccount(onComplete: () -> Unit) {
@@ -496,6 +558,143 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val profile = _currentUserProfile.value
         val assessment = FoodFitEngine.assessFood(food, profile)
         selectedFoodForFitAssessment.value = Pair(food, assessment)
+    }
+
+    // AI ORCHESTRATION LAYER (Firebase AI Logic + Deterministic Rule Engine)
+    val aiOrchestrator = AiOrchestrator()
+
+    private val _foodFitAssessmentState = MutableStateFlow<AiFoodFitUiState>(AiFoodFitUiState.Idle)
+    val foodFitAssessmentState: StateFlow<AiFoodFitUiState> = _foodFitAssessmentState.asStateFlow()
+
+    private val _recipeGenerationState = MutableStateFlow<AiRecipeUiState>(AiRecipeUiState.Idle)
+    val recipeGenerationState: StateFlow<AiRecipeUiState> = _recipeGenerationState.asStateFlow()
+
+    fun assessAiFoodFit(query: String, mealContext: String? = null) {
+        if (query.isBlank()) {
+            _foodFitAssessmentState.value = AiFoodFitUiState.Error("Please enter a meal name, craving, or food item.")
+            return
+        }
+        viewModelScope.launch {
+            _foodFitAssessmentState.value = AiFoodFitUiState.Loading
+            val profile = _currentUserProfile.value
+            val result = aiOrchestrator.assessFoodFit(query.trim(), profile, mealContext)
+            result.fold(
+                onSuccess = { (assessment, proposal) ->
+                    _foodFitAssessmentState.value = AiFoodFitUiState.Success(assessment, proposal)
+                },
+                onFailure = { error ->
+                    _foodFitAssessmentState.value = AiFoodFitUiState.Error(
+                        error.localizedMessage ?: "AI assessment failed. Please try again."
+                    )
+                }
+            )
+        }
+    }
+
+    fun generateAiPersonalizedRecipes(
+        mealType: String = "Lunch",
+        maxTimeMinutes: Int = 30,
+        spiceLevel: String = "Medium"
+    ) {
+        viewModelScope.launch {
+            _recipeGenerationState.value = AiRecipeUiState.Loading
+            val profile = _currentUserProfile.value
+            val result = aiOrchestrator.generatePersonalizedRecipes(
+                profile = profile,
+                mealType = mealType,
+                maxTimeMinutes = maxTimeMinutes,
+                spiceLevel = spiceLevel
+            )
+            result.fold(
+                onSuccess = { recipes ->
+                    if (recipes.isEmpty()) {
+                        _recipeGenerationState.value = AiRecipeUiState.Error("No matching recipes feasible with current pantry and safety constraints.")
+                    } else {
+                        _recipeGenerationState.value = AiRecipeUiState.Success(recipes)
+                    }
+                },
+                onFailure = { error ->
+                    _recipeGenerationState.value = AiRecipeUiState.Error(
+                        error.localizedMessage ?: "Recipe generation failed. Please try again."
+                    )
+                }
+            )
+        }
+    }
+
+    fun resetAiStates() {
+        _foodFitAssessmentState.value = AiFoodFitUiState.Idle
+        _recipeGenerationState.value = AiRecipeUiState.Idle
+    }
+
+    fun logAiRecipeToMeals(recipe: ValidatedRecipe, mealType: String) {
+        val uid = _activeUserId.value ?: return
+        viewModelScope.launch {
+            val dateStr = getTodayDateString()
+            val mealLog = MealLogEntity(
+                id = UUID.randomUUID().toString(),
+                userId = uid,
+                mealType = mealType,
+                dateString = dateStr,
+                foodName = recipe.name,
+                portionQuantity = 1f,
+                portionUnit = "serving",
+                calculatedGrams = 200f,
+                calories = recipe.caloriesPerServing,
+                protein = recipe.proteinPerServing,
+                carbs = recipe.carbsPerServing,
+                fat = recipe.fatPerServing,
+                fiber = recipe.fiberPerServing,
+                isConfirmed = true
+            )
+            dietRepo.logMeal(mealLog)
+            showMessage("Added '${recipe.name}' to today's $mealType!")
+        }
+    }
+
+    // Conversational Food Guidance (Ask Mindful Chef)
+    private val _chatUiState = MutableStateFlow(AiChatUiState())
+    val chatUiState: StateFlow<AiChatUiState> = _chatUiState.asStateFlow()
+
+    fun sendConversationalQuery(query: String) {
+        if (query.isBlank()) return
+        val currentMessages = _chatUiState.value.messages.toMutableList()
+        val userMsg = ChatMessage(isFromUser = true, text = query.trim())
+        currentMessages.add(userMsg)
+        _chatUiState.value = _chatUiState.value.copy(
+            messages = currentMessages,
+            isLoading = true,
+            errorMessage = null
+        )
+
+        viewModelScope.launch {
+            val profile = _currentUserProfile.value
+            val result = aiOrchestrator.sendConversationalQuery(
+                history = currentMessages,
+                query = query.trim(),
+                profile = profile
+            )
+            result.fold(
+                onSuccess = { chefReply ->
+                    val updatedMessages = _chatUiState.value.messages.toMutableList()
+                    updatedMessages.add(ChatMessage(isFromUser = false, text = chefReply))
+                    _chatUiState.value = _chatUiState.value.copy(
+                        messages = updatedMessages,
+                        isLoading = false
+                    )
+                },
+                onFailure = { error ->
+                    _chatUiState.value = _chatUiState.value.copy(
+                        isLoading = false,
+                        errorMessage = error.localizedMessage ?: "Failed to get guidance. Please try again."
+                    )
+                }
+            )
+        }
+    }
+
+    fun clearChatSession() {
+        _chatUiState.value = AiChatUiState()
     }
 
     private fun getTodayDateString(): String {

@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 
 private val LightColorScheme = lightColorScheme(
     primary = MindfulGreenPrimary,
@@ -18,11 +19,11 @@ private val LightColorScheme = lightColorScheme(
     tertiary = MindfulTurmeric,
     tertiaryContainer = MindfulTurmericContainer,
     onTertiaryContainer = MindfulTurmericOnContainer,
-    background = MindfulCreamBackground,
+    background = Color.Transparent,
     onBackground = MindfulTextPrimary,
-    surface = MindfulSurfaceWhite,
+    surface = MindfulSurfaceWhite.copy(alpha = 0.94f),
     onSurface = MindfulTextPrimary,
-    surfaceVariant = MindfulSurfaceVariant,
+    surfaceVariant = MindfulSurfaceVariant.copy(alpha = 0.90f),
     onSurfaceVariant = MindfulTextSecondary,
     outline = MindfulOutline
 )
@@ -37,11 +38,11 @@ private val DarkColorScheme = darkColorScheme(
     secondaryContainer = MindfulDarkSurfaceVariant,
     onSecondaryContainer = MindfulDarkTextPrimary,
     tertiary = MindfulTerracotta,
-    background = MindfulDarkBackground,
+    background = Color.Transparent,
     onBackground = MindfulDarkTextPrimary,
-    surface = MindfulDarkSurface,
+    surface = MindfulDarkSurface.copy(alpha = 0.90f),
     onSurface = MindfulDarkTextPrimary,
-    surfaceVariant = MindfulDarkSurfaceVariant,
+    surfaceVariant = MindfulDarkSurfaceVariant.copy(alpha = 0.88f),
     onSurfaceVariant = MindfulDarkTextSecondary,
     outline = MindfulDarkTextSecondary
 )

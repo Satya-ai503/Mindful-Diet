@@ -1,7 +1,10 @@
 package com.example.ui.home
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,14 +20,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.Restaurant
@@ -59,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.MealLogEntity
+import com.example.ui.AppDestination
 import com.example.ui.MainViewModel
 import com.example.ui.components.MacroPill
 import com.example.ui.theme.MindfulTerracotta
@@ -72,10 +78,18 @@ fun HomeScreen(viewModel: MainViewModel) {
     val waterLogs by viewModel.todayWaterLogs.collectAsState()
     val activityLog by viewModel.todayActivityLog.collectAsState()
     val recentMeals by viewModel.recentMeals.collectAsState()
+    val currentUser by viewModel.currentUser.collectAsState()
 
     val totalWaterMl = waterLogs.sumOf { it.amountMl }
     val stepCount = activityLog?.steps ?: 0
     val nutritionSummary = viewModel.calculateDailyNutrition(todayMeals, profile)
+
+    val firebaseAuthUser = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+    val greetingName = currentUser?.fullName?.takeIf { it.isNotBlank() && it != "Mindful User" }
+        ?: firebaseAuthUser?.displayName?.takeIf { it.isNotBlank() }
+        ?: currentUser?.email?.substringBefore("@")?.replace(".", " ")?.split(" ")?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+        ?: firebaseAuthUser?.email?.substringBefore("@")?.replace(".", " ")?.split(" ")?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+        ?: "Friend"
 
     var showEditStepsDialog by remember { mutableStateOf(false) }
     var stepsInput by remember { mutableStateOf("") }
@@ -98,7 +112,7 @@ fun HomeScreen(viewModel: MainViewModel) {
         ) {
             Column {
                 Text(
-                    text = "Namaste,",
+                    text = "Namaste, $greetingName",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -109,20 +123,15 @@ fun HomeScreen(viewModel: MainViewModel) {
                     color = MaterialTheme.colorScheme.primary
                 )
             }
-            Box(
+            Image(
+                painter = painterResource(id = R.drawable.ic_mindful_logo),
+                contentDescription = "Mindful Diet Logo",
                 modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Spa,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { viewModel.navigateTo(AppDestination.PROFILE) }
+                    .testTag("home_logo_badge")
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -202,6 +211,67 @@ fun HomeScreen(viewModel: MainViewModel) {
                         }
                     }
                 }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // AI Nutrition Studio Shortcut Card
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { viewModel.navigateTo(AppDestination.AI_STUDIO) }
+                .testTag("card_home_ai_studio")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "AI Studio: Food-Fit & Recipes",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = "Assess cravings & generate pantry-matched recipes",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "Open AI Studio",
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
         }
 
@@ -380,7 +450,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
-                            imageVector = Icons.Default.DirectionsWalk,
+                            imageVector = Icons.AutoMirrored.Filled.DirectionsWalk,
                             contentDescription = null,
                             tint = Color(0xFFE76F51),
                             modifier = Modifier.size(20.dp)

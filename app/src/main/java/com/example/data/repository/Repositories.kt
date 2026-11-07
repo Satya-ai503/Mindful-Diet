@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import com.example.data.cloud.FirestoreSyncManager
 import com.example.data.local.AppDatabase
 import com.example.data.local.entity.ActivityLogEntity
 import com.example.data.local.entity.FoodEntity
@@ -9,8 +10,15 @@ import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.UserEntity
 import com.example.data.local.entity.UserProfileEntity
 import com.example.data.local.entity.WaterLogEntity
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import com.google.firebase.auth.UserProfileChangeRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -21,6 +29,7 @@ sealed class AuthResult {
 
 class AuthRepository(
     private val database: AppDatabase,
+    private val syncManager: FirestoreSyncManager,
     context: Context
 ) {
     private val prefs = context.getSharedPreferences("mindful_diet_auth", Context.MODE_PRIVATE)
@@ -30,7 +39,12 @@ class AuthRepository(
     }
 
     fun getActiveUserId(): String? {
-        return prefs.getString(KEY_ACTIVE_USER_ID, null)
+        val firebaseUid = try {
+            FirebaseAuth.getInstance().currentUser?.uid
+        } catch (_: Exception) {
+            null
+        }
+        return firebaseUid ?: prefs.getString(KEY_ACTIVE_USER_ID, null)
     }
 
     fun setActiveUserId(userId: String?) {
@@ -62,37 +76,65 @@ class AuthRepository(
             return AuthResult.Error("Passwords do not match.")
         }
 
-        val existingUser = database.userDao().getUserByEmail(trimmedEmail)
-        if (existingUser != null) {
-            return AuthResult.Error("An account with this email already exists.")
+        return try {
+            val auth = FirebaseAuth.getInstance()
+            val authResult = auth.createUserWithEmailAndPassword(trimmedEmail, password).await()
+            val firebaseUser = authResult.user
+                ?: return AuthResult.Error("Unable to create user session in Firebase.")
+
+            try {
+                val profileUpdate = UserProfileChangeRequest.Builder()
+                    .setDisplayName(trimmedName)
+                    .build()
+                firebaseUser.updateProfile(profileUpdate).await()
+            } catch (_: Exception) {
+                // Non-fatal if display name update fails
+            }
+
+            val userId = firebaseUser.uid
+            val user = UserEntity(
+                id = userId,
+                email = trimmedEmail,
+                fullName = trimmedName,
+                passwordHash = hashPassword(password)
+            )
+            database.userDao().insertUser(user)
+
+            // Create initial default profile
+            val profile = UserProfileEntity(
+                userId = userId,
+                goals = "Balanced eating,Healthy eating habits",
+                dietaryPattern = "Vegetarian",
+                regionalPreferences = "North Indian,South Indian",
+                spiceLevel = "Medium",
+                confirmedEquipment = "Kadai,Tawa,Pressure Cooker",
+                confirmedPantry = "Atta,Rice,Moong Dal,Turmeric,Ghee,Mustard Oil,Salt",
+                dailyStepTarget = 8000,
+                dailyWaterTargetMl = 2500,
+                isOnboarded = false
+            )
+            database.userProfileDao().insertOrUpdateProfile(profile)
+            
+            // Sync user account and profile to Cloud Firestore
+            syncManager.syncUser(user)
+            syncManager.syncUserProfile(profile)
+
+            setActiveUserId(userId)
+            AuthResult.Success(user)
+        } catch (e: FirebaseAuthUserCollisionException) {
+            AuthResult.Error("An account with this email already exists in Firebase.")
+        } catch (e: FirebaseAuthWeakPasswordException) {
+            AuthResult.Error("Password is too weak: ${e.reason ?: "use at least 8 characters."}")
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            AuthResult.Error("Please enter a valid email address format.")
+        } catch (e: Exception) {
+            val msg = e.localizedMessage ?: e.message ?: "Authentication failed."
+            if (msg.contains("operation is not allowed", ignoreCase = true) || msg.contains("CONFIGURATION_NOT_FOUND", ignoreCase = true)) {
+                AuthResult.Error("Email/Password provider is not enabled in Firebase Console. Please enable Email/Password under Authentication > Sign-in method, or sign in with Google.")
+            } else {
+                AuthResult.Error("Firebase registration failed: $msg")
+            }
         }
-
-        val userId = UUID.randomUUID().toString()
-        val user = UserEntity(
-            id = userId,
-            email = trimmedEmail,
-            fullName = trimmedName,
-            passwordHash = hashPassword(password)
-        )
-        database.userDao().insertUser(user)
-
-        // Create initial default profile
-        val profile = UserProfileEntity(
-            userId = userId,
-            goals = "Balanced eating,Healthy eating habits",
-            dietaryPattern = "Vegetarian",
-            regionalPreferences = "North Indian,South Indian",
-            spiceLevel = "Medium",
-            confirmedEquipment = "Kadai,Tawa,Pressure Cooker",
-            confirmedPantry = "Atta,Rice,Moong Dal,Turmeric,Ghee,Mustard Oil,Salt",
-            dailyStepTarget = 8000,
-            dailyWaterTargetMl = 2500,
-            isOnboarded = false
-        )
-        database.userProfileDao().insertOrUpdateProfile(profile)
-        setActiveUserId(userId)
-
-        return AuthResult.Success(user)
     }
 
     suspend fun login(email: String, password: String): AuthResult {
@@ -104,15 +146,57 @@ class AuthRepository(
             return AuthResult.Error("Please enter your password.")
         }
 
-        val user = database.userDao().getUserByEmail(trimmedEmail)
-            ?: return AuthResult.Error("No account found with this email.")
+        return try {
+            val auth = FirebaseAuth.getInstance()
+            val authResult = auth.signInWithEmailAndPassword(trimmedEmail, password).await()
+            val firebaseUser = authResult.user
+                ?: return AuthResult.Error("Unable to retrieve Firebase user.")
+            val userId = firebaseUser.uid
 
-        if (user.passwordHash != hashPassword(password)) {
-            return AuthResult.Error("Incorrect password. Please try again.")
+            var user = database.userDao().getUserById(userId)
+            if (user == null) {
+                user = UserEntity(
+                    id = userId,
+                    email = trimmedEmail,
+                    fullName = firebaseUser.displayName ?: trimmedEmail.substringBefore("@"),
+                    passwordHash = hashPassword(password)
+                )
+                database.userDao().insertUser(user)
+            }
+
+            var profile = database.userProfileDao().getProfile(userId)
+            if (profile == null) {
+                profile = UserProfileEntity(
+                    userId = userId,
+                    goals = "Balanced eating,Healthy eating habits",
+                    dietaryPattern = "Vegetarian",
+                    regionalPreferences = "North Indian,South Indian",
+                    spiceLevel = "Medium",
+                    confirmedEquipment = "Kadai,Tawa,Pressure Cooker",
+                    confirmedPantry = "Atta,Rice,Moong Dal,Turmeric,Ghee,Mustard Oil,Salt",
+                    dailyStepTarget = 8000,
+                    dailyWaterTargetMl = 2500,
+                    isOnboarded = false
+                )
+                database.userProfileDao().insertOrUpdateProfile(profile)
+                syncManager.syncUserProfile(profile)
+            }
+
+            syncManager.syncUser(user)
+            setActiveUserId(userId)
+            AuthResult.Success(user)
+        } catch (e: FirebaseAuthInvalidUserException) {
+            AuthResult.Error("No account found registered in Firebase with this email.")
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            AuthResult.Error("Incorrect password or email. Please try again.")
+        } catch (e: Exception) {
+            val msg = e.localizedMessage ?: e.message ?: "Authentication failed."
+            if (msg.contains("operation is not allowed", ignoreCase = true)) {
+                AuthResult.Error("Email/Password provider is not enabled in Firebase Console. Please enable Email/Password under Authentication > Sign-in method, or sign in with Google.")
+            } else {
+                AuthResult.Error("Firebase sign in failed: $msg")
+            }
         }
-
-        setActiveUserId(user.id)
-        return AuthResult.Success(user)
     }
 
     suspend fun requestPasswordReset(email: String): Pair<Boolean, String> {
@@ -120,11 +204,11 @@ class AuthRepository(
         if (trimmed.isEmpty() || !android.util.Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()) {
             return Pair(false, "Please enter a valid email address.")
         }
-        val user = database.userDao().getUserByEmail(trimmed)
-        return if (user != null) {
-            Pair(true, "Password reset instructions have been dispatched to $trimmed.")
-        } else {
-            Pair(false, "No account found registered under $trimmed.")
+        return try {
+            FirebaseAuth.getInstance().sendPasswordResetEmail(trimmed).await()
+            Pair(true, "Password reset instructions have been dispatched by Firebase to $trimmed.")
+        } catch (e: Exception) {
+            Pair(false, e.localizedMessage ?: "Failed to send reset email via Firebase.")
         }
     }
 
@@ -132,12 +216,23 @@ class AuthRepository(
         if (newPass.length < 8) {
             return Pair(false, "New password must be at least 8 characters.")
         }
-        val user = database.userDao().getUserById(userId) ?: return Pair(false, "User not found.")
-        if (user.passwordHash != hashPassword(oldPass)) {
-            return Pair(false, "Current password does not match.")
+        return try {
+            val currentUser = FirebaseAuth.getInstance().currentUser
+            if (currentUser != null) {
+                currentUser.updatePassword(newPass).await()
+            }
+            database.userDao().updatePassword(userId, hashPassword(newPass))
+            Pair(true, "Password updated successfully in Firebase & local storage.")
+        } catch (e: Exception) {
+            Pair(false, e.localizedMessage ?: "Failed to update password in Firebase.")
         }
-        database.userDao().updatePassword(userId, hashPassword(newPass))
-        return Pair(true, "Password updated successfully.")
+    }
+
+    fun logout() {
+        try {
+            FirebaseAuth.getInstance().signOut()
+        } catch (_: Exception) {}
+        setActiveUserId(null)
     }
 
     suspend fun deleteAccount(userId: String) {
@@ -146,15 +241,53 @@ class AuthRepository(
         database.mealLogDao().deleteAllMealLogsForUser(userId)
         database.userProfileDao().deleteProfile(userId)
         database.userDao().deleteUser(userId)
-        setActiveUserId(null)
-    }
-
-    fun logout() {
+        try {
+            FirebaseAuth.getInstance().currentUser?.delete()?.await()
+        } catch (_: Exception) {}
         setActiveUserId(null)
     }
 
     suspend fun getUser(userId: String): UserEntity? {
-        return database.userDao().getUserById(userId)
+        var user = database.userDao().getUserById(userId)
+        val firebaseUser = try { FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+        if (user == null && firebaseUser != null && firebaseUser.uid == userId) {
+            val name = firebaseUser.displayName?.takeIf { it.isNotBlank() }
+                ?: firebaseUser.email?.substringBefore("@")?.replace(".", " ")?.split(" ")?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+                ?: "Mindful User"
+            user = UserEntity(
+                id = userId,
+                email = firebaseUser.email ?: "",
+                fullName = name,
+                passwordHash = "FIREBASE_AUTH"
+            )
+            database.userDao().insertUser(user)
+            syncManager.syncUser(user)
+        } else if (user != null && firebaseUser != null && firebaseUser.uid == userId) {
+            val fbName = firebaseUser.displayName
+            if (!fbName.isNullOrBlank() && (user.fullName == "Mindful User" || user.fullName.isBlank())) {
+                database.userDao().updateFullName(userId, fbName)
+                user = user.copy(fullName = fbName)
+                syncManager.syncUser(user)
+            }
+        }
+        return user
+    }
+
+    suspend fun updateFullName(userId: String, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isNotEmpty()) {
+            database.userDao().updateFullName(userId, trimmed)
+            try {
+                val profileUpdate = UserProfileChangeRequest.Builder()
+                    .setDisplayName(trimmed)
+                    .build()
+                FirebaseAuth.getInstance().currentUser?.updateProfile(profileUpdate)?.await()
+            } catch (_: Exception) {}
+            val updatedUser = database.userDao().getUserById(userId)
+            if (updatedUser != null) {
+                syncManager.syncUser(updatedUser)
+            }
+        }
     }
 }
 

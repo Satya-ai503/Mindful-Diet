@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Home
@@ -71,7 +72,7 @@ fun MindfulBottomNav(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding(),
-        contentAlignment = Alignment.BottomCenter
+        contentAlignment = Alignment.BottomEnd
     ) {
         NavigationBar(
             containerColor = MaterialTheme.colorScheme.surface,
@@ -116,10 +117,27 @@ fun MindfulBottomNav(
                 modifier = Modifier.testTag("nav_meals")
             )
 
-            // Spacer for center Floating Quick-Log Button
-            Spacer(modifier = Modifier.width(56.dp))
+            // Tab 3: AI Studio
+            NavigationBarItem(
+                selected = currentDestination == AppDestination.AI_STUDIO,
+                onClick = { onNavigate(AppDestination.AI_STUDIO) },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.AutoAwesome,
+                        contentDescription = "AI Studio tab",
+                        tint = if (currentDestination == AppDestination.AI_STUDIO) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                label = { Text("AI Studio") },
+                colors = NavigationBarItemDefaults.colors(
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary
+                ),
+                modifier = Modifier.testTag("nav_ai_studio")
+            )
 
-            // Tab 3: Progress
+            // Tab 4: Progress
             NavigationBarItem(
                 selected = currentDestination == AppDestination.PROGRESS,
                 onClick = { onNavigate(AppDestination.PROGRESS) },
@@ -138,7 +156,7 @@ fun MindfulBottomNav(
                 modifier = Modifier.testTag("nav_progress")
             )
 
-            // Tab 4: Profile
+            // Tab 5: Profile
             NavigationBarItem(
                 selected = currentDestination == AppDestination.PROFILE,
                 onClick = { onNavigate(AppDestination.PROFILE) },
@@ -158,23 +176,25 @@ fun MindfulBottomNav(
             )
         }
 
-        // Centered Floating Quick-Log Button
-        FloatingActionButton(
-            onClick = onQuickLogClick,
-            shape = CircleShape,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 8.dp),
-            modifier = Modifier
-                .padding(bottom = 24.dp)
-                .size(56.dp)
-                .testTag("btn_quick_log_fab")
-        ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = "Quick Log Meal",
-                modifier = Modifier.size(28.dp)
-            )
+        // Floating Quick-Log Button above BottomBar on Home and Meals
+        if (currentDestination == AppDestination.HOME || currentDestination == AppDestination.MEALS) {
+            FloatingActionButton(
+                onClick = onQuickLogClick,
+                shape = CircleShape,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
+                modifier = Modifier
+                    .padding(bottom = 92.dp, end = 16.dp)
+                    .size(52.dp)
+                    .testTag("btn_quick_log_fab")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Quick Log Meal",
+                    modifier = Modifier.size(26.dp)
+                )
+            }
         }
     }
 }

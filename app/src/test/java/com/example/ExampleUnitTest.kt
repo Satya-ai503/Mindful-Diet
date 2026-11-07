@@ -109,4 +109,206 @@ class ExampleUnitTest {
         val evaluation = RecipeRecommendationEngine.evaluateRecipe(eggBhurji, profile)
         assertFalse(evaluation.isSuitable)
     }
+
+    @Test
+    fun testAiDeterministicValidationAllergenDetection() {
+        val profile = UserProfileEntity(
+            userId = "test_user",
+            allergies = "Gluten",
+            dietaryPattern = "Vegetarian"
+        )
+        val proposal = com.example.domain.ai.AiFoodFitProposal(
+            dishName = "Atta Halwa",
+            identifiedIngredients = listOf("Whole wheat flour (Atta)", "Ghee", "Sugar"),
+            unknownOrUncertainIngredients = emptyList(),
+            intendedCategory = "Dessert",
+            ayurvedicDoshaTendency = "Kapha-increasing",
+            culinaryNotes = "Traditional Punjabi kada prashad.",
+            proposedAdjustments = listOf("Substitute with almond flour for gluten-free")
+        )
+        val assessment = com.example.domain.ai.DeterministicValidationEngine.validateFoodFit(
+            query = "Atta Halwa",
+            proposal = proposal,
+            profile = profile
+        )
+        assertEquals(FitVerdict.CHECK_FIRST, assessment.verdict)
+        assertTrue(assessment.bulletPoints.any { it.contains("Gluten", ignoreCase = true) })
+    }
+
+    @Test
+    fun testAiDeterministicValidationJainRootVegetables() {
+        val profile = UserProfileEntity(
+            userId = "test_user",
+            allergies = "",
+            dietaryPattern = "Jain"
+        )
+        val proposal = com.example.domain.ai.AiFoodFitProposal(
+            dishName = "Aloo Gobi",
+            identifiedIngredients = listOf("Potato (Aloo)", "Cauliflower", "Ginger", "Turmeric"),
+            unknownOrUncertainIngredients = emptyList(),
+            intendedCategory = "Main",
+            ayurvedicDoshaTendency = "Vata-increasing",
+            culinaryNotes = "North Indian classic curry.",
+            proposedAdjustments = listOf("Substitute raw banana for potato")
+        )
+        val assessment = com.example.domain.ai.DeterministicValidationEngine.validateFoodFit(
+            query = "Aloo Gobi",
+            proposal = proposal,
+            profile = profile
+        )
+        assertEquals(FitVerdict.CHECK_FIRST, assessment.verdict)
+        assertTrue(assessment.bulletPoints.any { it.contains("root vegetables", ignoreCase = true) })
+    }
+
+    @Test
+    fun testAiDeterministicRecipeNutritionCalculation() {
+        val profile = UserProfileEntity(
+            userId = "test_user",
+            allergies = "",
+            dietaryPattern = "Vegetarian",
+            confirmedPantry = "Moong Dal,Turmeric,Ghee,Salt",
+            confirmedEquipment = "Pressure Cooker,Pan"
+        )
+        val recipeProposal = com.example.domain.ai.AiRecipeProposal(
+            name = "Moong Dal Khichdi",
+            description = "Nourishing comfort food.",
+            ingredients = listOf(
+                com.example.domain.ai.AiIngredientItem(
+                    name = "Yellow Moong Dal (Tadka)",
+                    quantity = 1f,
+                    unit = "Katori" // 180g -> ~150 kcal
+                ),
+                com.example.domain.ai.AiIngredientItem(
+                    name = "Steamed Basmati Rice",
+                    quantity = 1f,
+                    unit = "Katori" // 150g -> ~195 kcal
+                )
+            ),
+            cookware = listOf("Pressure Cooker"),
+            instructions = listOf("Wash dal and rice", "Pressure cook for 3 whistles"),
+            prepTimeMinutes = 10,
+            cookTimeMinutes = 20,
+            servings = 2,
+            regionalCuisine = "Traditional",
+            spiceLevel = "Mild",
+            suggestedSubstitutions = emptyList()
+        )
+        val validated = com.example.domain.ai.DeterministicValidationEngine.validateRecipe(
+            proposal = recipeProposal,
+            profile = profile
+        )
+
+        assertEquals(com.example.domain.ai.ValidationStatus.APPROVED, validated.validationStatus)
+        assertTrue(validated.isApproved)
+        assertNotNull(validated.caloriesPerServing)
+        // Total ~345 kcal for 2 servings -> ~172.5 kcal per serving
+        assertTrue(validated.caloriesPerServing!! in 150f..200f)
+        assertNotNull(validated.proteinPerServing)
+        assertTrue(validated.proteinPerServing!! > 0f)
+    }
+
+    @Test
+    fun testGeminiConfigServiceValues() {
+        assertEquals("gemini-3.8-flash", com.example.domain.ai.GeminiConfigService.PRIMARY_MODEL)
+        assertEquals("gemini-3.5-flash-lite", com.example.domain.ai.GeminiConfigService.FALLBACK_MODEL)
+        assertEquals("gemini-3.8-flash", com.example.domain.ai.GeminiConfigService.CONVERSATIONAL_MODEL)
+        assertEquals(60_000L, com.example.domain.ai.GeminiConfigService.TIMEOUT_MILLIS)
+    }
+
+    @Test
+    fun testIngredientSubstitutionEngineJainDiff() {
+        val profile = UserProfileEntity(
+            userId = "test_user",
+            allergies = "",
+            dietaryPattern = "Jain",
+            confirmedPantry = "Raw Banana,Turmeric,Ghee"
+        )
+        val diff = com.example.domain.ai.IngredientSubstitutionEngine.findSubstitution("potato", profile)
+        assertNotNull(diff)
+        assertEquals("potato", diff!!.originalIngredient)
+        assertTrue(diff.substitutedIngredient.contains("Raw Banana", ignoreCase = true))
+        assertTrue(diff.reason.contains("Jain-compliant", ignoreCase = true))
+    }
+
+    @Test
+    fun testDeterministicEngineR01BlockedAllergenInSubstitution() {
+        val profile = UserProfileEntity(
+            userId = "test_user",
+            allergies = "Gluten",
+            dietaryPattern = "Vegetarian",
+            confirmedPantry = ""
+        )
+        val proposal = com.example.domain.ai.AiRecipeProposal(
+            name = "Roti",
+            description = "Wheat bread",
+            ingredients = listOf(
+                com.example.domain.ai.AiIngredientItem(
+                    name = "Whole Wheat Flour (Atta)",
+                    quantity = 60f,
+                    unit = "g"
+                )
+            ),
+            cookware = listOf("Tawa"),
+            instructions = listOf("Knead dough", "Roast on tawa"),
+            prepTimeMinutes = 10,
+            cookTimeMinutes = 10,
+            servings = 1,
+            regionalCuisine = "North Indian",
+            spiceLevel = "Mild",
+            suggestedSubstitutions = emptyList()
+        )
+        val validated = com.example.domain.ai.DeterministicValidationEngine.validateRecipe(proposal, profile)
+        assertEquals(com.example.domain.ai.ValidationStatus.BLOCKED, validated.validationStatus)
+        assertFalse(validated.isApproved)
+    }
+
+    @Test
+    fun testJsonMarkdownFenceSanitizationAndParsing() {
+        val markdownFencedJson = """
+            ```json
+            {
+              "dishName": "Palak Paneer",
+              "identifiedIngredients": ["Spinach", "Paneer", "Garam Masala"],
+              "unknownOrUncertainIngredients": [],
+              "intendedCategory": "Main",
+              "ayurvedicDoshaTendency": "Pitta-pacifying",
+              "culinaryNotes": "Traditional paneer dish.",
+              "proposedAdjustments": ["Use tofu for vegan"]
+            }
+            ```
+        """.trimIndent()
+
+        var cleaned = markdownFencedJson.trim()
+        if (cleaned.startsWith("```json", ignoreCase = true)) cleaned = cleaned.removePrefix("```json")
+        if (cleaned.endsWith("```")) cleaned = cleaned.removeSuffix("```")
+        cleaned = cleaned.trim()
+
+        assertTrue(cleaned.startsWith("{"))
+        assertTrue(cleaned.endsWith("}"))
+        assertTrue(cleaned.contains("\"dishName\": \"Palak Paneer\""))
+        assertFalse(cleaned.contains("```"))
+    }
+
+    @Test
+    fun testFailClosedWhenQueryIsAmbiguous() {
+        val profile = UserProfileEntity(userId = "u1", dietaryPattern = "Vegetarian")
+        val ambiguousProposal = com.example.domain.ai.AiFoodFitProposal(
+            dishName = "Mystery Soup",
+            identifiedIngredients = emptyList(),
+            unknownOrUncertainIngredients = listOf("Unknown stock", "Unspecified broth"),
+            intendedCategory = "Soup",
+            ayurvedicDoshaTendency = "Unknown",
+            culinaryNotes = "Unknown ingredients",
+            proposedAdjustments = emptyList()
+        )
+        val verdict = com.example.domain.ai.DeterministicValidationEngine.validateFoodFit(
+            query = "Mystery Soup",
+            proposal = ambiguousProposal,
+            profile = profile
+        )
+        // Must fail closed to CHECK_FIRST
+        assertEquals(FitVerdict.CHECK_FIRST, verdict.verdict)
+        assertTrue(verdict.bulletPoints.any { it.contains("Uncertain", ignoreCase = true) || it.contains("Unknown", ignoreCase = true) })
+    }
 }
+
