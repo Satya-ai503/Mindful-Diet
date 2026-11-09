@@ -51,6 +51,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
+import com.example.util.FirebaseInitializer
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
@@ -385,11 +386,7 @@ fun AuthScreen(viewModel: MainViewModel) {
                         onClick = {
                             isLoading = true
                             errorMessage = null
-                            val clientId = try {
-                                context.getString(R.string.default_web_client_id)
-                            } catch (e: Exception) {
-                                null
-                            }
+                            val clientId = FirebaseInitializer.getWebClientId(context)
                             if (clientId.isNullOrEmpty()) {
                                 isLoading = false
                                 errorMessage = "Google Sign-In configuration missing"

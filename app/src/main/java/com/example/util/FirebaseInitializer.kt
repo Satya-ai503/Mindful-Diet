@@ -2,19 +2,24 @@ package com.example.util
 
 import android.content.Context
 import android.util.Log
-import com.example.R
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 
 object FirebaseInitializer {
     private const val TAG = "FirebaseInitializer"
 
-    // Fallback values strictly matching google-services.json for com.aistudio.mindfuldiet.indwlp
+    // Configuration values strictly matching google-services.json for com.aistudio.mindfuldiet.indwlp
     private const val FALLBACK_APP_ID = "1:658470376785:android:1558ebf3963f5815c2ef70"
     private const val FALLBACK_API_KEY = "AIzaSyCcipNoZqjJudmLCQcyLHCYiR3bjhbqB0Y"
     private const val FALLBACK_PROJECT_ID = "blue-auth-a5l3nx"
     private const val FALLBACK_SENDER_ID = "658470376785"
     private const val FALLBACK_STORAGE_BUCKET = "blue-auth-a5l3nx.firebasestorage.app"
+    private const val FALLBACK_WEB_CLIENT_ID = "658470376785-pkg01ttnt15pvfdfke1ms3f2q0j3dpne.apps.googleusercontent.com"
+
+    fun getWebClientId(context: Context): String {
+        val appContext = context.applicationContext ?: context
+        return getNamedString(appContext, "default_web_client_id", FALLBACK_WEB_CLIENT_ID)
+    }
 
     @Synchronized
     fun ensureInitialized(context: Context): FirebaseApp {
@@ -37,11 +42,11 @@ object FirebaseInitializer {
         }
 
         // 3. Fallback to explicit options to guarantee initialization never fails
-        val appId = getResourceStringSafe(appContext, R.string.google_app_id) ?: FALLBACK_APP_ID
-        val apiKey = getResourceStringSafe(appContext, R.string.google_api_key) ?: FALLBACK_API_KEY
-        val projectId = getResourceStringSafe(appContext, R.string.project_id) ?: FALLBACK_PROJECT_ID
-        val senderId = getResourceStringSafe(appContext, R.string.gcm_defaultSenderId) ?: FALLBACK_SENDER_ID
-        val storageBucket = getResourceStringSafe(appContext, R.string.google_storage_bucket) ?: FALLBACK_STORAGE_BUCKET
+        val appId = getNamedString(appContext, "google_app_id", FALLBACK_APP_ID)
+        val apiKey = getNamedString(appContext, "google_api_key", FALLBACK_API_KEY)
+        val projectId = getNamedString(appContext, "project_id", FALLBACK_PROJECT_ID)
+        val senderId = getNamedString(appContext, "gcm_defaultSenderId", FALLBACK_SENDER_ID)
+        val storageBucket = getNamedString(appContext, "google_storage_bucket", FALLBACK_STORAGE_BUCKET)
 
         val options = FirebaseOptions.Builder()
             .setApplicationId(appId)
@@ -61,12 +66,17 @@ object FirebaseInitializer {
         }
     }
 
-    private fun getResourceStringSafe(context: Context, resId: Int): String? {
+    private fun getNamedString(context: Context, name: String, fallback: String): String {
         return try {
-            val str = context.getString(resId)
-            if (str.isNotBlank()) str else null
+            val resId = context.resources.getIdentifier(name, "string", context.packageName)
+            if (resId != 0) {
+                val str = context.getString(resId)
+                if (str.isNotBlank()) str else fallback
+            } else {
+                fallback
+            }
         } catch (_: Exception) {
-            null
+            fallback
         }
     }
 }
