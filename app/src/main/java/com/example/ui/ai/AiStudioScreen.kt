@@ -89,6 +89,8 @@ import com.example.ui.AiChatUiState
 import com.example.ui.AiFoodFitUiState
 import com.example.ui.AiRecipeUiState
 import com.example.ui.MainViewModel
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppStrings
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -96,7 +98,8 @@ fun AiStudioScreen(
     viewModel: MainViewModel,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0: Food-Fit, 1: Recipe Generator
+    val strings = LocalAppStrings.current
+    var selectedTab by remember { mutableIntStateOf(0) } // 0: Food-Fit, 1: Recipe Generator, 2: Ask Chef
 
     val foodFitState by viewModel.foodFitAssessmentState.collectAsState()
     val recipeState by viewModel.recipeGenerationState.collectAsState()
@@ -132,13 +135,13 @@ fun AiStudioScreen(
                     )
                     Column {
                         Text(
-                            text = "AI Nutrition Studio",
+                            text = strings.aiStudioTitle,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Powered by Google Gemini & ICMR Deterministic Engine",
+                            text = strings.aiStudioSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -172,7 +175,7 @@ fun AiStudioScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Text("Food-Fit", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                Text(if (strings.language == AppLanguage.HINDI) "उपयुक्तता" else "Food-Fit", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                             }
                         },
                         modifier = Modifier.testTag("tab_food_fit")
@@ -190,7 +193,7 @@ fun AiStudioScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Text("Recipes", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                Text(if (strings.language == AppLanguage.HINDI) "व्यंजन" else "Recipes", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                             }
                         },
                         modifier = Modifier.testTag("tab_recipe_generator")
@@ -208,7 +211,7 @@ fun AiStudioScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Text("Ask Chef", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                Text(if (strings.language == AppLanguage.HINDI) "शेफ चैट" else "Ask Chef", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                             }
                         },
                         modifier = Modifier.testTag("tab_ask_chef")
@@ -258,8 +261,13 @@ private fun FoodFitAssessmentTab(
     onAssess: (String) -> Unit,
     onReset: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var searchQuery by remember { mutableStateOf("") }
-    val quickIdeas = listOf("Butter Chicken", "Poha", "Masala Dosa", "Samosa", "Dal Tadka", "Gulab Jamun")
+    val quickIdeas = if (strings.language == AppLanguage.HINDI) {
+        listOf("बटर चिकन", "पोहा", "मसाला डोसा", "समोसा", "दाल तड़का", "गुलाब जामुन")
+    } else {
+        listOf("Butter Chicken", "Poha", "Masala Dosa", "Samosa", "Dal Tadka", "Gulab Jamun")
+    }
 
     Column(
         modifier = Modifier
@@ -284,13 +292,16 @@ private fun FoodFitAssessmentTab(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Intelligent Food Assessment",
+                    text = if (strings.language == AppLanguage.HINDI) "बुद्धिमान खाद्य उपयुक्तता विश्लेषण" else "Intelligent Food Assessment",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Enter a craving, meal name, or dish. Gemini AI analyzes constituents, and our clinical engine strictly verifies your allergens and diet rules.",
+                    text = if (strings.language == AppLanguage.HINDI)
+                        "कोई भी व्यंजन या इच्छा दर्ज करें। जेमिनी एआई सामग्री का विश्लेषण करेगा और क्लिनिकल इंजन आहार नियमों की पुष्टि करेगा।"
+                    else
+                        "Enter a craving, meal name, or dish. Gemini AI analyzes constituents, and our clinical engine strictly verifies your allergens and diet rules.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -298,7 +309,7 @@ private fun FoodFitAssessmentTab(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("e.g., Paneer Butter Masala, Samosa...") },
+                    placeholder = { Text(strings.foodFitSearchPlaceholder) },
                     leadingIcon = {
                         Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     },
@@ -322,7 +333,7 @@ private fun FoodFitAssessmentTab(
 
                 // Quick Prompt Chips
                 Text(
-                    text = "Quick suggestions:",
+                    text = if (strings.language == AppLanguage.HINDI) "त्वरित सुझाव:" else "Quick suggestions:",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -357,7 +368,7 @@ private fun FoodFitAssessmentTab(
                 ) {
                     Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Assess Compatibility")
+                    Text(strings.assessFoodFitBtn)
                 }
             }
         }
@@ -662,6 +673,7 @@ private fun RecipeGeneratorTab(
     onLogRecipe: (ValidatedRecipe, String) -> Unit,
     onReset: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var mealType by remember { mutableStateOf("Lunch") }
     var maxTime by remember { mutableIntStateOf(30) }
     var spiceLevel by remember { mutableStateOf("Medium") }
@@ -693,50 +705,66 @@ private fun RecipeGeneratorTab(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
-                    text = "Personalized Recipe Synthesis",
+                    text = if (strings.language == AppLanguage.HINDI) "निजीकृत व्यंजन निर्माण" else "Personalized Recipe Synthesis",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Generates authentic Indian recipes tailored to your confirmed pantry, cookware, and dietary restrictions with verifiable ICMR-NIN nutrition.",
+                    text = if (strings.language == AppLanguage.HINDI)
+                        "आपकी रसोई सामग्री, बर्तन और आहार नियमों के अनुसार आईसीएमआर पोषण से प्रमाणित भारतीय व्यंजन बनाएं।"
+                    else
+                        "Generates authentic Indian recipes tailored to your confirmed pantry, cookware, and dietary restrictions with verifiable ICMR-NIN nutrition.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 // Meal Category
-                Text("Target Meal:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text(if (strings.language == AppLanguage.HINDI) "भोजन प्रकार:" else "Target Meal:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     mealOptions.forEach { option ->
+                        val displayOption = when (option) {
+                            "Breakfast" -> strings.breakfast
+                            "Lunch" -> strings.lunch
+                            "Dinner" -> strings.dinner
+                            "Snack" -> strings.snack
+                            else -> option
+                        }
                         FilterChip(
                             selected = mealType == option,
                             onClick = { mealType = option },
-                            label = { Text(option) },
+                            label = { Text(displayOption) },
                             shape = RoundedCornerShape(8.dp)
                         )
                     }
                 }
 
                 // Time Limit
-                Text("Max Preparation Time:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text(if (strings.language == AppLanguage.HINDI) "अधिकतम तैयारी का समय:" else "Max Preparation Time:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     timeOptions.forEach { t ->
                         FilterChip(
                             selected = maxTime == t,
                             onClick = { maxTime = t },
-                            label = { Text("$t mins") },
+                            label = { Text(if (strings.language == AppLanguage.HINDI) "$t मिनट" else "$t mins") },
                             shape = RoundedCornerShape(8.dp)
                         )
                     }
                 }
 
                 // Spice Level
-                Text("Spice Level:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text("${strings.spiceLevel}:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     spiceOptions.forEach { s ->
+                        val displaySpice = when (s) {
+                            "Mild" -> if (strings.language == AppLanguage.HINDI) "हल्का" else "Mild"
+                            "Medium" -> if (strings.language == AppLanguage.HINDI) "मध्यम" else "Medium"
+                            "Spicy" -> if (strings.language == AppLanguage.HINDI) "तीखा" else "Spicy"
+                            else -> s
+                        }
                         FilterChip(
                             selected = spiceLevel == s,
                             onClick = { spiceLevel = s },
-                            label = { Text(s) },
+                            label = { Text(displaySpice) },
                             shape = RoundedCornerShape(8.dp)
                         )
                     }
@@ -751,7 +779,7 @@ private fun RecipeGeneratorTab(
                 ) {
                     Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Generate Personalized Recipes")
+                    Text(strings.generateRecipesBtn)
                 }
             }
         }
@@ -885,6 +913,7 @@ private fun ValidatedRecipeCard(
     recipe: ValidatedRecipe,
     onLog: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var expanded by remember { mutableStateOf(false) }
 
     val statusColor = when (recipe.validationStatus) {
@@ -1183,7 +1212,7 @@ private fun ValidatedRecipeCard(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Log to Today's Meals")
+                Text(strings.logRecipeToMealsBtn)
             }
         }
     }
@@ -1196,13 +1225,23 @@ private fun ConversationalGuidanceTab(
     onSendMessage: (String) -> Unit,
     onClearChat: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var promptInput by remember { mutableStateOf("") }
-    val quickPrompts = listOf(
-        "How do I make Dal Makhani lighter?",
-        "Ayurvedic balance for dinner",
-        "Substitutes for onion & garlic",
-        "High protein vegetarian snacks"
-    )
+    val quickPrompts = if (strings.language == AppLanguage.HINDI) {
+        listOf(
+            "दाल मखनी को हल्का कैसे बनाएं?",
+            "डिनर के लिए आयुर्वेदिक संतुलन",
+            "प्याज और लहसुन के विकल्प",
+            "उच्च प्रोटीन शाकाहारी स्नैक्स"
+        )
+    } else {
+        listOf(
+            "How do I make Dal Makhani lighter?",
+            "Ayurvedic balance for dinner",
+            "Substitutes for onion & garlic",
+            "High protein vegetarian snacks"
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -1239,12 +1278,12 @@ private fun ConversationalGuidanceTab(
                     )
                     Column {
                         Text(
-                            text = "Mindful Chef Guidance",
+                            text = strings.chefChatTitle,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Ayurvedic & culinary advice grounded in your diet",
+                            text = strings.chefChatSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1331,7 +1370,7 @@ private fun ConversationalGuidanceTab(
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Text(
-                                    text = "Chef is thinking...",
+                                    text = if (strings.language == AppLanguage.HINDI) "शेफ विचार कर रहे हैं..." else "Chef is thinking...",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1385,7 +1424,7 @@ private fun ConversationalGuidanceTab(
             OutlinedTextField(
                 value = promptInput,
                 onValueChange = { promptInput = it },
-                placeholder = { Text("Ask about ingredients, Ayurvedic tips...") },
+                placeholder = { Text(strings.chefInputPlaceholder) },
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary,

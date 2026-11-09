@@ -58,12 +58,15 @@ import com.example.data.local.entity.FoodEntity
 import com.example.domain.NutritionCalculator
 import com.example.ui.MainViewModel
 import com.example.ui.components.MacroPill
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.MindfulTerracotta
 import com.example.ui.theme.MindfulTurmeric
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickLogDialog(viewModel: MainViewModel) {
+    val strings = LocalAppStrings.current
     val allFoods by viewModel.allFoods.collectAsState()
     val preselectedMealType by viewModel.quickLogPreselectedMealType.collectAsState()
 
@@ -104,9 +107,9 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Log Indian Meal", fontWeight = FontWeight.Bold)
+                Text(strings.quickLogTitle, fontWeight = FontWeight.Bold)
                 IconButton(onClick = { viewModel.showQuickLogDialog.value = false }) {
-                    Icon(Icons.Default.Close, contentDescription = "Close")
+                    Icon(Icons.Default.Close, contentDescription = strings.close)
                 }
             }
         },
@@ -117,16 +120,23 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                     .verticalScroll(rememberScrollState())
             ) {
                 // Meal Type selector
-                Text("Select Meal Category", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text(strings.selectMealType, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.padding(vertical = 4.dp)
                 ) {
                     listOf("Breakfast", "Lunch", "Dinner", "Snack").forEach { type ->
+                        val displayType = when (type) {
+                            "Breakfast" -> strings.breakfast
+                            "Lunch" -> strings.lunch
+                            "Dinner" -> strings.dinner
+                            "Snack" -> strings.snack
+                            else -> type
+                        }
                         FilterChip(
                             selected = mealType.equals(type, ignoreCase = true),
                             onClick = { mealType = type },
-                            label = { Text(type, fontSize = 12.sp) }
+                            label = { Text(displayType, fontSize = 12.sp) }
                         )
                     }
                 }
@@ -143,12 +153,12 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                     Tab(
                         selected = logModeTab == 0,
                         onClick = { logModeTab = 0 },
-                        text = { Text("Food Database", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                        text = { Text(if (strings.language == AppLanguage.HINDI) "खाद्य डेटाबेस" else "Food Database", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                     )
                     Tab(
                         selected = logModeTab == 1,
                         onClick = { logModeTab = 1 },
-                        text = { Text("Manual Custom Entry", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                        text = { Text(if (strings.language == AppLanguage.HINDI) "मैन्युअल प्रविष्टि" else "Manual Custom Entry", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                     )
                 }
 
@@ -453,12 +463,12 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                 },
                 modifier = Modifier.testTag("btn_confirm_log_meal")
             ) {
-                Text("Confirm & Log Meal")
+                Text(strings.confirm)
             }
         },
         dismissButton = {
             TextButton(onClick = { viewModel.showQuickLogDialog.value = false }) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         }
     )

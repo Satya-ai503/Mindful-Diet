@@ -4,6 +4,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.res.painterResource
 import com.example.R
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppStrings
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -100,6 +103,9 @@ fun ProfileScreen(viewModel: MainViewModel) {
         ?: firebaseAuthUser?.email
         ?: ""
 
+    val strings = LocalAppStrings.current
+    val currentLang by viewModel.currentLanguage.collectAsState()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -109,13 +115,13 @@ fun ProfileScreen(viewModel: MainViewModel) {
             .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
         Text(
-            text = "Profile & Settings",
+            text = strings.profileTitle,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = "Manage your Indian culinary preferences, pantry, safety, and account settings.",
+            text = strings.profileSubtitle,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 16.dp)
@@ -168,7 +174,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                                 )
                             }
                             Text(
-                                text = "${profile?.dietaryPattern ?: "Vegetarian"} • ${profile?.spiceLevel ?: "Medium"} Spice",
+                                text = "${profile?.dietaryPattern ?: "Vegetarian"} • ${profile?.spiceLevel ?: "Medium"} ${strings.spiceLevel}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold
@@ -185,7 +191,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     ) {
                         Icon(
                             Icons.Default.Edit,
-                            contentDescription = "Edit Name",
+                            contentDescription = strings.editName,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
@@ -195,8 +201,69 @@ fun ProfileScreen(viewModel: MainViewModel) {
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Text("Active Goals: ${profile?.goals ?: "Balanced eating"}", style = MaterialTheme.typography.bodyMedium)
-                Text("Cuisines: ${profile?.regionalPreferences ?: "North & South Indian"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Daily Targets: ${profile?.dailyStepTarget ?: 8000} steps • ${profile?.dailyWaterTargetMl ?: 2500} ml water", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${strings.regionalCuisine}: ${profile?.regionalPreferences ?: "North & South Indian"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Daily Targets: ${profile?.dailyStepTarget ?: 8000} ${strings.steps.lowercase()} • ${profile?.dailyWaterTargetMl ?: 2500} ml ${strings.water.lowercase()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // DEDICATED LANGUAGE SELECTION CARD
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth().testTag("card_language_selector")
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = strings.languageLabel,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = strings.selectLanguage,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FilterChip(
+                        selected = currentLang == AppLanguage.ENGLISH,
+                        onClick = { viewModel.setLanguage(AppLanguage.ENGLISH) },
+                        label = { Text("English", fontWeight = FontWeight.SemiBold) },
+                        leadingIcon = if (currentLang == AppLanguage.ENGLISH) {
+                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        modifier = Modifier.weight(1f).testTag("chip_lang_english")
+                    )
+
+                    FilterChip(
+                        selected = currentLang == AppLanguage.HINDI,
+                        onClick = { viewModel.setLanguage(AppLanguage.HINDI) },
+                        label = { Text("हिन्दी (Hindi)", fontWeight = FontWeight.SemiBold) },
+                        leadingIcon = if (currentLang == AppLanguage.HINDI) {
+                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        modifier = Modifier.weight(1f).testTag("chip_lang_hindi")
+                    )
+                }
             }
         }
 
@@ -353,7 +420,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Change Password")
+                        Text(strings.changePassword)
                     }
                 }
 
@@ -367,7 +434,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Logout of Account")
+                        Text(strings.logOut)
                     }
                 }
 
@@ -382,7 +449,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Delete Account & All Personal Data")
+                        Text(strings.deleteAccount)
                     }
                 }
             }
@@ -402,7 +469,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_mindful_logo),
-                    contentDescription = "Mindful Diet Logo",
+                    contentDescription = strings.aboutTitle,
                     modifier = Modifier
                         .size(54.dp)
                         .clip(RoundedCornerShape(12.dp))
@@ -410,13 +477,13 @@ fun ProfileScreen(viewModel: MainViewModel) {
                 Spacer(modifier = Modifier.width(14.dp))
                 Column {
                     Text(
-                        text = "Mindful Diet",
+                        text = strings.appName,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "India-First Wellness & Culturally Rooted Nutrition powered by ICMR-NIN & Google Gemini AI",
+                        text = strings.aboutDescription,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

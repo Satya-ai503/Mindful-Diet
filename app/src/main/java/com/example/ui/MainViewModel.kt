@@ -24,6 +24,7 @@ import com.example.domain.ai.AiFoodFitProposal
 import com.example.domain.ai.AiOrchestrator
 import com.example.domain.ai.ChatMessage
 import com.example.domain.ai.ValidatedRecipe
+import com.example.ui.i18n.AppLanguage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -148,6 +149,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Recipe & Food-Fit Selection State
     val selectedRecipeForDetail = MutableStateFlow<RecipeEvaluation?>(null)
     val selectedFoodForFitAssessment = MutableStateFlow<Pair<FoodEntity, FoodFitAssessment>?>(null)
+
+    // Language Management (English & Hindi)
+    private val prefs = getApplication<Application>().getSharedPreferences("mindful_diet_prefs", android.content.Context.MODE_PRIVATE)
+
+    private val initialLanguage: AppLanguage = run {
+        val saved = prefs.getString("selected_language", null)
+        if (saved != null) {
+            AppLanguage.fromCode(saved)
+        } else {
+            val systemLang = Locale.getDefault().language
+            if (systemLang.equals("hi", ignoreCase = true)) AppLanguage.HINDI else AppLanguage.ENGLISH
+        }
+    }
+
+    private val _currentLanguage = MutableStateFlow(initialLanguage)
+    val currentLanguage: StateFlow<AppLanguage> = _currentLanguage.asStateFlow()
+
+    fun setLanguage(lang: AppLanguage) {
+        _currentLanguage.value = lang
+        prefs.edit().putString("selected_language", lang.code).apply()
+        // If chat has the default greeting, update to match language
+        if (_chatUiState.value.messages.size == 1 && !_chatUiState.value.messages[0].isFromUser) {
+            val greeting = if (lang == AppLanguage.HINDI) {
+                "नमस्ते! मैं आपका माइंडफुल डाइट शेफ और आयुर्वेदिक मार्गदर्शक हूँ। मुझसे किसी भी रेसिपी, आयुर्वेदिक गुण या सामग्री के स्वस्थ विकल्पों के बारे में पूछें।"
+            } else {
+                "Namaste! I am your Mindful Diet Chef & Ayurvedic Guide. Ask me about recipe adjustments, Ayurvedic properties, or smart ingredient substitutions."
+            }
+            _chatUiState.value = _chatUiState.value.copy(
+                messages = listOf(ChatMessage(isFromUser = false, text = greeting))
+            )
+        }
+    }
+
+    fun toggleLanguage() {
+        val next = if (_currentLanguage.value == AppLanguage.ENGLISH) AppLanguage.HINDI else AppLanguage.ENGLISH
+        setLanguage(next)
+    }
 
     init {
         // Pre-seed data check

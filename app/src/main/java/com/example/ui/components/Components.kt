@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.FitVerdict
 import com.example.ui.AppDestination
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.FitAdjustAmber
 import com.example.ui.theme.FitAdjustContainer
 import com.example.ui.theme.FitCheckContainer
@@ -68,6 +69,7 @@ fun MindfulBottomNav(
     onNavigate: (AppDestination) -> Unit,
     onQuickLogClick: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -86,10 +88,10 @@ fun MindfulBottomNav(
                 icon = {
                     Icon(
                         imageVector = if (currentDestination == AppDestination.HOME) Icons.Filled.Home else Icons.Outlined.Home,
-                        contentDescription = "Home tab"
+                        contentDescription = strings.navHome
                     )
                 },
-                label = { Text("Home") },
+                label = { Text(strings.navHome) },
                 colors = NavigationBarItemDefaults.colors(
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                     selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -105,10 +107,10 @@ fun MindfulBottomNav(
                 icon = {
                     Icon(
                         imageVector = if (currentDestination == AppDestination.MEALS) Icons.Filled.Restaurant else Icons.Outlined.Restaurant,
-                        contentDescription = "Meals tab"
+                        contentDescription = strings.navMeals
                     )
                 },
-                label = { Text("Meals") },
+                label = { Text(strings.navMeals) },
                 colors = NavigationBarItemDefaults.colors(
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                     selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -124,11 +126,11 @@ fun MindfulBottomNav(
                 icon = {
                     Icon(
                         imageVector = Icons.Filled.AutoAwesome,
-                        contentDescription = "AI Studio tab",
+                        contentDescription = strings.navAiStudio,
                         tint = if (currentDestination == AppDestination.AI_STUDIO) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
-                label = { Text("AI Studio") },
+                label = { Text(strings.navAiStudio) },
                 colors = NavigationBarItemDefaults.colors(
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                     selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -144,10 +146,10 @@ fun MindfulBottomNav(
                 icon = {
                     Icon(
                         imageVector = if (currentDestination == AppDestination.PROGRESS) Icons.Filled.BarChart else Icons.Outlined.BarChart,
-                        contentDescription = "Progress tab"
+                        contentDescription = strings.navProgress
                     )
                 },
-                label = { Text("Progress") },
+                label = { Text(strings.navProgress) },
                 colors = NavigationBarItemDefaults.colors(
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                     selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -163,10 +165,10 @@ fun MindfulBottomNav(
                 icon = {
                     Icon(
                         imageVector = if (currentDestination == AppDestination.PROFILE) Icons.Filled.Person else Icons.Outlined.Person,
-                        contentDescription = "Profile tab"
+                        contentDescription = strings.navProfile
                     )
                 },
-                label = { Text("Profile") },
+                label = { Text(strings.navProfile) },
                 colors = NavigationBarItemDefaults.colors(
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                     selectedIconColor = MaterialTheme.colorScheme.primary,

@@ -37,12 +37,15 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.MainViewModel
 import com.example.ui.components.MacroPill
 import com.example.ui.components.SimpleDailyBarChart
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.MindfulTerracotta
 import com.example.ui.theme.MindfulTurmeric
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProgressScreen(viewModel: MainViewModel) {
+    val strings = LocalAppStrings.current
     val profile by viewModel.currentUserProfile.collectAsState()
     val weeklyTrends by viewModel.weeklyTrends.collectAsState()
     val todayMeals by viewModel.todayMealLogs.collectAsState()
@@ -64,13 +67,16 @@ fun ProgressScreen(viewModel: MainViewModel) {
             .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
         Text(
-            text = "Progress & Trends",
+            text = if (strings.language == AppLanguage.HINDI) "प्रगति एवं रुझान" else "Progress & Trends",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = "Deterministic tracking of meals, hydration, and activity over time.",
+            text = if (strings.language == AppLanguage.HINDI)
+                "भोजन, जल सेवन और शारीरिक गतिविधि की व्यवस्थित ट्रैकिंग।"
+            else
+                "Deterministic tracking of meals, hydration, and activity over time.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 16.dp)
@@ -86,19 +92,19 @@ fun ProgressScreen(viewModel: MainViewModel) {
             Tab(
                 selected = selectedMetricTab == 0,
                 onClick = { selectedMetricTab = 0 },
-                text = { Text("Calories", fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
+                text = { Text(strings.calories, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
                 modifier = Modifier.testTag("tab_metric_calories")
             )
             Tab(
                 selected = selectedMetricTab == 1,
                 onClick = { selectedMetricTab = 1 },
-                text = { Text("Water Intake", fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
+                text = { Text(strings.water, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
                 modifier = Modifier.testTag("tab_metric_water")
             )
             Tab(
                 selected = selectedMetricTab == 2,
                 onClick = { selectedMetricTab = 2 },
-                text = { Text("Step Activity", fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
+                text = { Text(strings.steps, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
                 modifier = Modifier.testTag("tab_metric_steps")
             )
         }
@@ -199,26 +205,30 @@ fun ProgressScreen(viewModel: MainViewModel) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Today's Macronutrient Distribution", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = if (strings.language == AppLanguage.HINDI) "आज का मुख्य पोषण वितरण" else "Today's Macronutrient Distribution",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall
+                )
                 Spacer(modifier = Modifier.height(10.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     MacroPill(
-                        label = "Protein",
+                        label = strings.protein,
                         value = if (nutritionSummary.totalProtein != null) "${nutritionSummary.totalProtein.toInt()}g" else "Unknown",
                         color = MaterialTheme.colorScheme.primary
                     )
                     MacroPill(
-                        label = "Carbohydrates",
+                        label = strings.carbs,
                         value = if (nutritionSummary.totalCarbs != null) "${nutritionSummary.totalCarbs.toInt()}g" else "Unknown",
                         color = MindfulTurmeric
                     )
                     MacroPill(
-                        label = "Fats",
+                        label = strings.fat,
                         value = if (nutritionSummary.totalFat != null) "${nutritionSummary.totalFat.toInt()}g" else "Unknown",
                         color = MindfulTerracotta
                     )
                     MacroPill(
-                        label = "Dietary Fiber",
+                        label = strings.fiber,
                         value = if (nutritionSummary.totalFiber != null) "${nutritionSummary.totalFiber.toInt()}g" else "Unknown",
                         color = Color(0xFF40916C)
                     )

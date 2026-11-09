@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.res.painterResource
 import com.example.R
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppStrings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +82,9 @@ fun HomeScreen(viewModel: MainViewModel) {
     val recentMeals by viewModel.recentMeals.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
 
+    val strings = LocalAppStrings.current
+    val currentLang by viewModel.currentLanguage.collectAsState()
+
     val totalWaterMl = waterLogs.sumOf { it.amountMl }
     val stepCount = activityLog?.steps ?: 0
     val nutritionSummary = viewModel.calculateDailyNutrition(todayMeals, profile)
@@ -89,7 +94,7 @@ fun HomeScreen(viewModel: MainViewModel) {
         ?: firebaseAuthUser?.displayName?.takeIf { it.isNotBlank() }
         ?: currentUser?.email?.substringBefore("@")?.replace(".", " ")?.split(" ")?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
         ?: firebaseAuthUser?.email?.substringBefore("@")?.replace(".", " ")?.split(" ")?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
-        ?: "Friend"
+        ?: if (currentLang == AppLanguage.HINDI) "मित्र" else "Friend"
 
     var showEditStepsDialog by remember { mutableStateOf(false) }
     var stepsInput by remember { mutableStateOf("") }
@@ -110,28 +115,49 @@ fun HomeScreen(viewModel: MainViewModel) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Namaste, $greetingName",
+                    text = "${strings.namaste}, $greetingName",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Mindful Nutrition",
+                    text = strings.mindfulNutrition,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
-            Image(
-                painter = painterResource(id = R.drawable.ic_mindful_logo),
-                contentDescription = "Mindful Diet Logo",
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { viewModel.navigateTo(AppDestination.PROFILE) }
-                    .testTag("home_logo_badge")
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Quick Language Switcher Button
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .clickable { viewModel.toggleLanguage() }
+                        .testTag("btn_language_toggle")
+                ) {
+                    Text(
+                        text = if (currentLang == AppLanguage.ENGLISH) "हिन्दी" else "English",
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+                Image(
+                    painter = painterResource(id = R.drawable.ic_mindful_logo),
+                    contentDescription = "Mindful Diet Logo",
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { viewModel.navigateTo(AppDestination.PROFILE) }
+                        .testTag("home_logo_badge")
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -152,7 +178,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Active Dietary Protocol",
+                        text = strings.activeDietaryBanner,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
@@ -179,7 +205,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                         color = MaterialTheme.colorScheme.surface
                     ) {
                         Text(
-                            text = "${profile?.spiceLevel ?: "Medium"} Spice",
+                            text = "${profile?.spiceLevel ?: "Medium"} ${strings.spiceLevel}",
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
@@ -202,7 +228,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "Allergens: ${allergies.joinToString(", ")}",
+                                    text = "${strings.allergiesExclusions}: ${allergies.joinToString(", ")}",
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold
@@ -255,13 +281,13 @@ fun HomeScreen(viewModel: MainViewModel) {
                     }
                     Column {
                         Text(
-                            text = "AI Studio: Food-Fit & Recipes",
+                            text = strings.aiBannerTitle,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = "Assess cravings & generate pantry-matched recipes",
+                            text = strings.aiBannerSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                         )
@@ -269,7 +295,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = "Open AI Studio",
+                    contentDescription = strings.openAiStudio,
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
@@ -291,19 +317,19 @@ fun HomeScreen(viewModel: MainViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Daily Nutrition",
+                        text = strings.mindfulNutrition,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     if (nutritionSummary.hasValidTarget) {
                         Text(
-                            text = "Target: ${nutritionSummary.targetCalories} kcal",
+                            text = "${strings.target}: ${nutritionSummary.targetCalories} kcal",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
                         Text(
-                            text = "Target: Unset (Mindful)",
+                            text = "${strings.target}: Unset",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -323,7 +349,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = " kcal consumed",
+                        text = " kcal ${strings.consumed.lowercase()}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 6.dp, start = 6.dp)
@@ -333,7 +359,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                 if (nutritionSummary.hasValidTarget && nutritionSummary.caloriesLeft != null) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${nutritionSummary.caloriesLeft} kcal remaining today",
+                        text = "${nutritionSummary.caloriesLeft} kcal ${strings.remaining.lowercase()}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
@@ -360,22 +386,22 @@ fun HomeScreen(viewModel: MainViewModel) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     MacroPill(
-                        label = "Protein",
+                        label = strings.protein,
                         value = if (nutritionSummary.totalProtein != null) "${nutritionSummary.totalProtein.toInt()}g" else "Unknown",
                         color = MaterialTheme.colorScheme.primary
                     )
                     MacroPill(
-                        label = "Carbs",
+                        label = strings.carbs,
                         value = if (nutritionSummary.totalCarbs != null) "${nutritionSummary.totalCarbs.toInt()}g" else "Unknown",
                         color = MindfulTurmeric
                     )
                     MacroPill(
-                        label = "Fat",
+                        label = strings.fat,
                         value = if (nutritionSummary.totalFat != null) "${nutritionSummary.totalFat.toInt()}g" else "Unknown",
                         color = MindfulTerracotta
                     )
                     MacroPill(
-                        label = "Fiber",
+                        label = strings.fiber,
                         value = if (nutritionSummary.totalFiber != null) "${nutritionSummary.totalFiber.toInt()}g" else "Unknown",
                         color = Color(0xFF40916C)
                     )
@@ -422,7 +448,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                         color = Color(0xFF0077B6)
                     )
                     Text(
-                        text = "Water Intake",
+                        text = strings.water,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -432,7 +458,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth().testTag("btn_quick_water_250")
                     ) {
-                        Text("+250ml", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(strings.addWater, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -456,7 +482,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "${profile?.dailyStepTarget ?: 8000} target",
+                            text = "${profile?.dailyStepTarget ?: 8000} ${strings.target.lowercase()}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -469,7 +495,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                         color = Color(0xFFE76F51)
                     )
                     Text(
-                        text = "Daily Steps",
+                        text = strings.steps,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -482,7 +508,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth().testTag("btn_log_steps")
                     ) {
-                        Text("Log Steps", fontSize = 12.sp)
+                        Text(strings.updateSteps, fontSize = 12.sp)
                     }
                 }
             }
@@ -497,12 +523,12 @@ fun HomeScreen(viewModel: MainViewModel) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Today's Meals",
+                text = strings.todaysMeals,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "${todayMeals.size} logged",
+                text = "${todayMeals.size} ${strings.consumed.lowercase()}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -512,6 +538,12 @@ fun HomeScreen(viewModel: MainViewModel) {
 
         mealTypes.forEach { mealType ->
             val mealsOfType = todayMeals.filter { it.mealType.equals(mealType, ignoreCase = true) }
+            val mealTypeName = when (mealType.lowercase()) {
+                "breakfast" -> strings.breakfast
+                "lunch" -> strings.lunch
+                "dinner" -> strings.dinner
+                else -> strings.snack
+            }
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -534,7 +566,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = mealType,
+                                text = mealTypeName,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.titleSmall
                             )
@@ -547,13 +579,13 @@ fun HomeScreen(viewModel: MainViewModel) {
                             },
                             modifier = Modifier.size(32.dp).testTag("btn_add_meal_$mealType")
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = "Add $mealType", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Default.Add, contentDescription = "${strings.addFood} $mealTypeName", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
 
                     if (mealsOfType.isEmpty()) {
                         Text(
-                            text = "No items logged yet for $mealType.",
+                            text = if (currentLang == AppLanguage.HINDI) "इस श्रेणी में अभी कोई भोजन दर्ज नहीं है।" else "No items logged yet for $mealType.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp)

@@ -35,8 +35,13 @@ import com.example.ui.home.HomeScreen
 import com.example.ui.logging.QuickLogDialog
 import com.example.ui.meals.MealsScreen
 import com.example.ui.onboarding.OnboardingScreen
-import com.example.ui.progress.ProgressScreen
 import com.example.ui.profile.ProfileScreen
+import com.example.ui.progress.ProgressScreen
+import androidx.compose.runtime.CompositionLocalProvider
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.EnglishStrings
+import com.example.ui.i18n.HindiStrings
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.MindfulDietTheme
 import com.example.util.configureAppCheck
 
@@ -54,8 +59,11 @@ class MainActivity : ComponentActivity() {
 
             val isDark = profile?.darkModeTheme ?: false
             val isHighContrast = profile?.highContrastTheme ?: false
+            val currentLanguage by viewModel.currentLanguage.collectAsState()
+            val appStrings = if (currentLanguage == AppLanguage.HINDI) HindiStrings else EnglishStrings
 
-            MindfulDietTheme(darkTheme = isDark, highContrast = isHighContrast) {
+            CompositionLocalProvider(LocalAppStrings provides appStrings) {
+                MindfulDietTheme(darkTheme = isDark, highContrast = isHighContrast) {
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 LaunchedEffect(snackbarMessage) {
@@ -147,3 +155,5 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+}
+

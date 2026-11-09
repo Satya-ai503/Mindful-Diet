@@ -77,10 +77,15 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Surface
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.MainViewModel
 
 @Composable
 fun AuthScreen(viewModel: MainViewModel) {
+    val strings = LocalAppStrings.current
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Login, 1 = Register
 
     // Common fields
@@ -112,7 +117,35 @@ fun AuthScreen(viewModel: MainViewModel) {
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
+            // Language Switcher Chip at top
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .clickable { viewModel.toggleLanguage() }
+                        .testTag("auth_lang_toggle")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (strings.language == AppLanguage.HINDI) "हिन्दी ⇌ English" else "English ⇌ हिन्दी",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             // App Brand Header with Official Logo
             Card(
@@ -134,7 +167,7 @@ fun AuthScreen(viewModel: MainViewModel) {
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "India-First Wellness & Culturally Rooted Nutrition",
+                text = strings.appTagline,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -160,7 +193,7 @@ fun AuthScreen(viewModel: MainViewModel) {
                                 selectedTab = 0
                                 errorMessage = null
                             },
-                            text = { Text("Login", fontWeight = FontWeight.SemiBold) },
+                            text = { Text(strings.loginTab, fontWeight = FontWeight.SemiBold) },
                             modifier = Modifier.testTag("tab_login")
                         )
                         Tab(
@@ -169,7 +202,7 @@ fun AuthScreen(viewModel: MainViewModel) {
                                 selectedTab = 1
                                 errorMessage = null
                             },
-                            text = { Text("Register", fontWeight = FontWeight.SemiBold) },
+                            text = { Text(strings.registerTab, fontWeight = FontWeight.SemiBold) },
                             modifier = Modifier.testTag("tab_register")
                         )
                     }
@@ -193,7 +226,7 @@ fun AuthScreen(viewModel: MainViewModel) {
                         OutlinedTextField(
                             value = fullName,
                             onValueChange = { fullName = it },
-                            label = { Text("Full Name") },
+                            label = { Text(strings.fullNameLabel) },
                             leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                             singleLine = true,
                             modifier = Modifier
@@ -207,7 +240,7 @@ fun AuthScreen(viewModel: MainViewModel) {
                     OutlinedTextField(
                         value = email,
                         onValueChange = { email = it },
-                        label = { Text("Email Address") },
+                        label = { Text(strings.emailLabel) },
                         leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         singleLine = true,
@@ -222,7 +255,7 @@ fun AuthScreen(viewModel: MainViewModel) {
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("Password (min 8 chars)") },
+                        label = { Text(strings.passwordLabel) },
                         leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -246,7 +279,7 @@ fun AuthScreen(viewModel: MainViewModel) {
                         OutlinedTextField(
                             value = confirmPassword,
                             onValueChange = { confirmPassword = it },
-                            label = { Text("Confirm Password") },
+                            label = { Text(strings.confirmPasswordLabel) },
                             leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                             visualTransformation = if (confirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -278,7 +311,7 @@ fun AuthScreen(viewModel: MainViewModel) {
                                 },
                                 modifier = Modifier.testTag("btn_forgot_password")
                             ) {
-                                Text("Forgot Password?", fontSize = 13.sp)
+                                Text(strings.forgotPassword, fontSize = 13.sp)
                             }
                         }
                     } else {
@@ -320,7 +353,7 @@ fun AuthScreen(viewModel: MainViewModel) {
                             )
                         } else {
                             Text(
-                                text = if (selectedTab == 0) "Login to Mindful Diet" else "Create Mindful Diet Account",
+                                text = if (selectedTab == 0) strings.loginTab else strings.registerTab,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
                             )
@@ -335,7 +368,7 @@ fun AuthScreen(viewModel: MainViewModel) {
                     ) {
                         Spacer(modifier = Modifier.weight(1f).height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)))
                         Text(
-                            text = "  OR  ",
+                            text = "  ${strings.orDivider.uppercase()}  ",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.outline
                         )
@@ -406,7 +439,7 @@ fun AuthScreen(viewModel: MainViewModel) {
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Sign in with Google", fontWeight = FontWeight.SemiBold)
+                        Text(strings.continueWithGoogle, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -426,7 +459,7 @@ fun AuthScreen(viewModel: MainViewModel) {
     if (showForgotDialog) {
         AlertDialog(
             onDismissRequest = { showForgotDialog = false },
-            title = { Text("Reset Password") },
+            title = { Text(strings.forgotPassword) },
             text = {
                 Column {
                     Text(
@@ -437,7 +470,7 @@ fun AuthScreen(viewModel: MainViewModel) {
                     OutlinedTextField(
                         value = forgotEmail,
                         onValueChange = { forgotEmail = it },
-                        label = { Text("Email Address") },
+                        label = { Text(strings.emailLabel) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -459,12 +492,12 @@ fun AuthScreen(viewModel: MainViewModel) {
                         }
                     }
                 ) {
-                    Text("Send Instructions")
+                    Text(strings.confirm)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showForgotDialog = false }) {
-                    Text("Close")
+                    Text(strings.close)
                 }
             }
         )

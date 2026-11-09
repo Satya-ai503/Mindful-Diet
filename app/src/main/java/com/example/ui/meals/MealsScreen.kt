@@ -62,6 +62,8 @@ import com.example.data.local.entity.FoodEntity
 import com.example.domain.FoodFitAssessment
 import com.example.domain.RecipeEvaluation
 import com.example.domain.RecipeRecommendationEngine
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.MainViewModel
 import com.example.ui.components.FoodFitBadge
 import com.example.ui.components.MacroPill
@@ -71,6 +73,7 @@ import com.example.ui.theme.MindfulTurmeric
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MealsScreen(viewModel: MainViewModel) {
+    val strings = LocalAppStrings.current
     val profile by viewModel.currentUserProfile.collectAsState()
     val allRecipes by viewModel.allRecipes.collectAsState()
     val allFoods by viewModel.allFoods.collectAsState()
@@ -114,13 +117,16 @@ fun MealsScreen(viewModel: MainViewModel) {
     ) {
         // Screen Header
         Text(
-            text = "Indian Meals & Recipes",
+            text = strings.mealPlannerTitle,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = "Deterministic, culturally authentic recipes and food-fit assessment.",
+            text = if (strings.language == AppLanguage.HINDI) 
+                "भारतीय संस्कृति एवं आईसीएमआर मानकों पर आधारित व्यंजन और उपयुक्तता जांच।" 
+            else 
+                "Deterministic, culturally authentic recipes and food-fit assessment.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 12.dp)
@@ -135,13 +141,13 @@ fun MealsScreen(viewModel: MainViewModel) {
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("Recipe Library", fontWeight = FontWeight.SemiBold) },
+                text = { Text(if (strings.language == AppLanguage.HINDI) "व्यंजन सूची" else "Recipe Library", fontWeight = FontWeight.SemiBold) },
                 modifier = Modifier.testTag("tab_recipe_library")
             )
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("Food-Fit Assessment", fontWeight = FontWeight.SemiBold) },
+                text = { Text(strings.tabFoodFit, fontWeight = FontWeight.SemiBold) },
                 modifier = Modifier.testTag("tab_food_fit")
             )
         }
@@ -156,16 +162,17 @@ fun MealsScreen(viewModel: MainViewModel) {
                     .verticalScroll(rememberScrollState())
             ) {
                 // Filter Chips
-                Text("Regional Cuisine", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text(strings.regionalCuisine, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.padding(vertical = 4.dp)
                 ) {
                     listOf("All", "North Indian", "South Indian", "Odia", "Bengali", "Gujarati", "Maharashtrian").forEach { reg ->
+                        val displayReg = if (reg == "All") strings.all else reg
                         FilterChip(
                             selected = selectedRegionFilter == reg,
                             onClick = { selectedRegionFilter = reg },
-                            label = { Text(reg, fontSize = 12.sp) }
+                            label = { Text(displayReg, fontSize = 12.sp) }
                         )
                     }
                 }
@@ -175,24 +182,32 @@ fun MealsScreen(viewModel: MainViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Meal Type", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text(strings.selectMealType, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             listOf("All", "Breakfast", "Lunch", "Dinner", "Snack").forEach { mt ->
+                                val displayMt = when (mt) {
+                                    "All" -> strings.all
+                                    "Breakfast" -> strings.breakfast
+                                    "Lunch" -> strings.lunch
+                                    "Dinner" -> strings.dinner
+                                    "Snack" -> strings.snack
+                                    else -> mt
+                                }
                                 FilterChip(
                                     selected = selectedMealTypeFilter == mt,
                                     onClick = { selectedMealTypeFilter = mt },
-                                    label = { Text(mt, fontSize = 11.sp) }
+                                    label = { Text(displayMt, fontSize = 11.sp) }
                                 )
                             }
                         }
                     }
 
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Pantry Match", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text(if (strings.language == AppLanguage.HINDI) "रसोई मिलान" else "Pantry Match", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         FilterChip(
                             selected = onlyPantryAvailable,
                             onClick = { onlyPantryAvailable = !onlyPantryAvailable },
-                            label = { Text("Pantry Ready", fontSize = 11.sp) },
+                            label = { Text(if (strings.language == AppLanguage.HINDI) "रसोई में उपलब्ध" else "Pantry Ready", fontSize = 11.sp) },
                             leadingIcon = if (onlyPantryAvailable) {
                                 { Icon(Icons.Default.Kitchen, contentDescription = null, modifier = Modifier.size(14.dp)) }
                             } else null
@@ -362,7 +377,7 @@ fun MealsScreen(viewModel: MainViewModel) {
                 OutlinedTextField(
                     value = foodSearchQuery,
                     onValueChange = { foodSearchQuery = it },
-                    label = { Text("Search Indian food or staple...") },
+                    label = { Text(strings.searchFoodPlaceholder) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     trailingIcon = if (foodSearchQuery.isNotEmpty()) {
                         {
@@ -397,7 +412,10 @@ fun MealsScreen(viewModel: MainViewModel) {
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Food-Fit assessments are deterministic rule evaluations based on your declared profile. Never make guaranteed allergen-free assumptions; always verify actual prepared ingredients.",
+                            text = if (strings.language == AppLanguage.HINDI)
+                                "खाद्य उपयुक्तता जांच आपकी प्रोफाइल पर आधारित है। कृपया सामग्री की स्वयं भी पुष्टि करें।"
+                            else
+                                "Food-Fit assessments are deterministic rule evaluations based on your declared profile. Never make guaranteed allergen-free assumptions; always verify actual prepared ingredients.",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -452,7 +470,7 @@ fun MealsScreen(viewModel: MainViewModel) {
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.testTag("btn_check_fit_${food.foodId}")
                             ) {
-                                Text("Assess Fit", fontSize = 12.sp)
+                                Text(strings.assessFoodFitBtn, fontSize = 12.sp)
                             }
                         }
                     }
@@ -490,32 +508,32 @@ fun MealsScreen(viewModel: MainViewModel) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Prep: ${rec.prepTimeMinutes}m | Cook: ${rec.cookTimeMinutes}m", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                        Text("Spice: ${rec.spiceLevel}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                        Text("${strings.prepTimeLabel}: ${rec.prepTimeMinutes}m | ${strings.cookTimeLabel}: ${rec.cookTimeMinutes}m", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                        Text("${strings.spiceLevel}: ${rec.spiceLevel}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                     }
-                    Text("Cookware Required: ${rec.cookware}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${strings.cookwareLabel}: ${rec.cookware}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    Text("Serving Size & Nutrition", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-                    Text("Serving: ${rec.servingSize}", style = MaterialTheme.typography.bodySmall)
+                    Text("${strings.portion} & ${strings.mindfulNutrition}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Text("${strings.portion}: ${rec.servingSize}", style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                        MacroPill(label = "Calories", value = if (rec.caloriesPerServing != null) "${rec.caloriesPerServing.toInt()} kcal" else "Unknown", color = MaterialTheme.colorScheme.primary)
-                        MacroPill(label = "Protein", value = if (rec.proteinPerServing != null) "${rec.proteinPerServing}g" else "Unknown", color = MaterialTheme.colorScheme.primary)
-                        MacroPill(label = "Carbs", value = if (rec.carbsPerServing != null) "${rec.carbsPerServing}g" else "Unknown", color = MindfulTurmeric)
-                        MacroPill(label = "Fat", value = if (rec.fatPerServing != null) "${rec.fatPerServing}g" else "Unknown", color = MindfulTerracotta)
+                        MacroPill(label = strings.calories, value = if (rec.caloriesPerServing != null) "${rec.caloriesPerServing.toInt()} kcal" else "Unknown", color = MaterialTheme.colorScheme.primary)
+                        MacroPill(label = strings.protein, value = if (rec.proteinPerServing != null) "${rec.proteinPerServing}g" else "Unknown", color = MaterialTheme.colorScheme.primary)
+                        MacroPill(label = strings.carbs, value = if (rec.carbsPerServing != null) "${rec.carbsPerServing}g" else "Unknown", color = MindfulTurmeric)
+                        MacroPill(label = strings.fat, value = if (rec.fatPerServing != null) "${rec.fatPerServing}g" else "Unknown", color = MindfulTerracotta)
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    Text("Ingredients (with Indian household measures):", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Text("${strings.ingredientsLabel}:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                     rec.ingredients.split("|").forEach { ing ->
                         Text("• $ing", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp))
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    Text("Instructions:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Text("${strings.instructionsLabel}:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                     rec.instructions.split("|").forEach { step ->
                         Text(step, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp))
                     }
@@ -523,7 +541,10 @@ fun MealsScreen(viewModel: MainViewModel) {
                     if (eval.missingPantryIngredients.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Unconfirmed in pantry: ${eval.missingPantryIngredients.joinToString(", ")}",
+                            text = if (strings.language == AppLanguage.HINDI)
+                                "रसोई में अनुपलब्ध: ${eval.missingPantryIngredients.joinToString(", ")}"
+                            else
+                                "Unconfirmed in pantry: ${eval.missingPantryIngredients.joinToString(", ")}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -551,12 +572,12 @@ fun MealsScreen(viewModel: MainViewModel) {
                     },
                     modifier = Modifier.testTag("btn_log_recipe_as_meal")
                 ) {
-                    Text("+ Log as ${rec.mealType}")
+                    Text("+ ${strings.quickLogMeal}")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.selectedRecipeForDetail.value = null }) {
-                    Text("Close")
+                    Text(strings.close)
                 }
             }
         )
@@ -593,7 +614,7 @@ fun MealsScreen(viewModel: MainViewModel) {
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    Text("Assessment Points:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Text(if (strings.language == AppLanguage.HINDI) "जांच विवरण:" else "Assessment Points:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                     assessment.bulletPoints.forEach { pt ->
                         Text("• $pt", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp))
                     }
@@ -601,12 +622,12 @@ fun MealsScreen(viewModel: MainViewModel) {
                     Spacer(modifier = Modifier.height(12.dp))
 
                     // Nutrition Info
-                    Text("Nutritional Profile per 100g (IFCT / ICMR):", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                    Text(if (strings.language == AppLanguage.HINDI) "प्रति 100 ग्राम पोषण (ICMR / IFCT):" else "Nutritional Profile per 100g (IFCT / ICMR):", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                        MacroPill(label = "Calories", value = if (food.caloriesPer100g != null) "${food.caloriesPer100g.toInt()} kcal" else "Unknown", color = MaterialTheme.colorScheme.primary)
-                        MacroPill(label = "Protein", value = if (food.proteinPer100g != null) "${food.proteinPer100g}g" else "Unknown", color = MaterialTheme.colorScheme.primary)
-                        MacroPill(label = "Carbs", value = if (food.carbsPer100g != null) "${food.carbsPer100g}g" else "Unknown", color = MindfulTurmeric)
-                        MacroPill(label = "Fat", value = if (food.fatPer100g != null) "${food.fatPer100g}g" else "Unknown", color = MindfulTerracotta)
+                        MacroPill(label = strings.calories, value = if (food.caloriesPer100g != null) "${food.caloriesPer100g.toInt()} kcal" else "Unknown", color = MaterialTheme.colorScheme.primary)
+                        MacroPill(label = strings.protein, value = if (food.proteinPer100g != null) "${food.proteinPer100g}g" else "Unknown", color = MaterialTheme.colorScheme.primary)
+                        MacroPill(label = strings.carbs, value = if (food.carbsPer100g != null) "${food.carbsPer100g}g" else "Unknown", color = MindfulTurmeric)
+                        MacroPill(label = strings.fat, value = if (food.fatPer100g != null) "${food.fatPer100g}g" else "Unknown", color = MindfulTerracotta)
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -627,12 +648,12 @@ fun MealsScreen(viewModel: MainViewModel) {
                         viewModel.showQuickLogDialog.value = true
                     }
                 ) {
-                    Text("Log Food")
+                    Text(strings.quickLogMeal)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.selectedFoodForFitAssessment.value = null }) {
-                    Text("Done")
+                    Text(strings.close)
                 }
             }
         )

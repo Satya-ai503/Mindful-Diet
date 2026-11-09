@@ -310,5 +310,40 @@ class ExampleUnitTest {
         assertEquals(FitVerdict.CHECK_FIRST, verdict.verdict)
         assertTrue(verdict.bulletPoints.any { it.contains("Uncertain", ignoreCase = true) || it.contains("Unknown", ignoreCase = true) })
     }
+
+    @Test
+    fun testLanguageSelectionAndFallback() {
+        assertEquals(com.example.ui.i18n.AppLanguage.HINDI, com.example.ui.i18n.AppLanguage.fromCode("hi"))
+        assertEquals(com.example.ui.i18n.AppLanguage.HINDI, com.example.ui.i18n.AppLanguage.fromCode("HI"))
+        assertEquals(com.example.ui.i18n.AppLanguage.ENGLISH, com.example.ui.i18n.AppLanguage.fromCode("en"))
+        assertEquals(com.example.ui.i18n.AppLanguage.ENGLISH, com.example.ui.i18n.AppLanguage.fromCode("fr"))
+        assertEquals(com.example.ui.i18n.AppLanguage.ENGLISH, com.example.ui.i18n.AppLanguage.fromCode(null))
+    }
+
+    @Test
+    fun testHindiAndEnglishStringsCompleteness() {
+        val en = com.example.ui.i18n.EnglishStrings
+        val hi = com.example.ui.i18n.HindiStrings
+
+        assertEquals(com.example.ui.i18n.AppLanguage.ENGLISH, en.language)
+        assertEquals(com.example.ui.i18n.AppLanguage.HINDI, hi.language)
+
+        assertEquals("Mindful Diet", en.appName)
+        assertEquals("माइंडफुल डाइट", hi.appName)
+
+        assertEquals("Home", en.navHome)
+        assertEquals("होम", hi.navHome)
+
+        assertEquals("Meals", en.navMeals)
+        assertEquals("भोजन", hi.navMeals)
+
+        assertEquals("AI Studio", en.navAiStudio)
+        assertEquals("एआई स्टूडियो", hi.navAiStudio)
+
+        assertTrue(hi.appTagline.isNotBlank())
+        assertTrue(hi.goodFitBadge.isNotBlank())
+        assertTrue(hi.couldAdjustBadge.isNotBlank())
+        assertTrue(hi.checkFirstBadge.isNotBlank())
+    }
 }
 
