@@ -404,6 +404,7 @@ fun AuthScreen(viewModel: MainViewModel) {
                                     if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                                         val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
                                         val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
+                                        com.example.util.FirebaseInitializer.ensureInitialized(context)
                                         val authResult = Firebase.auth.signInWithCredential(authCredential).await()
                                         val user = authResult.user
                                         if (user != null) {

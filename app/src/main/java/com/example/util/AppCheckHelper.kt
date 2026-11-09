@@ -19,9 +19,7 @@ private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 @android.annotation.SuppressLint("ApplySharedPref", "UseKtx", "DiscouragedApi")
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
-        if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
-        }
+        FirebaseInitializer.ensureInitialized(context)
 
         if (BuildConfig.DEBUG) {
             val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)

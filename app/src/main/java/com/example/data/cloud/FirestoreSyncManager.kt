@@ -17,6 +17,7 @@ import kotlinx.coroutines.tasks.await
 class FirestoreSyncManager(private val context: Context) {
 
     private val db: FirebaseFirestore by lazy {
+        com.example.util.FirebaseInitializer.ensureInitialized(context)
         val databaseId = context.getString(R.string.firestore_database_id)
         FirebaseFirestore.getInstance(databaseId)
     }

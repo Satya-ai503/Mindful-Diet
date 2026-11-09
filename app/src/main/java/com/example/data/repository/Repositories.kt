@@ -10,6 +10,7 @@ import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.UserEntity
 import com.example.data.local.entity.UserProfileEntity
 import com.example.data.local.entity.WaterLogEntity
+import com.example.util.FirebaseInitializer
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
@@ -30,7 +31,7 @@ sealed class AuthResult {
 class AuthRepository(
     private val database: AppDatabase,
     private val syncManager: FirestoreSyncManager,
-    context: Context
+    private val context: Context
 ) {
     private val prefs = context.getSharedPreferences("mindful_diet_auth", Context.MODE_PRIVATE)
 
@@ -38,9 +39,14 @@ class AuthRepository(
         private const val KEY_ACTIVE_USER_ID = "active_user_id"
     }
 
+    private fun getFirebaseAuth(): FirebaseAuth {
+        FirebaseInitializer.ensureInitialized(context)
+        return FirebaseAuth.getInstance()
+    }
+
     fun getActiveUserId(): String? {
         val firebaseUid = try {
-            FirebaseAuth.getInstance().currentUser?.uid
+            getFirebaseAuth().currentUser?.uid
         } catch (_: Exception) {
             null
         }
@@ -77,7 +83,7 @@ class AuthRepository(
         }
 
         return try {
-            val auth = FirebaseAuth.getInstance()
+            val auth = getFirebaseAuth()
             val authResult = auth.createUserWithEmailAndPassword(trimmedEmail, password).await()
             val firebaseUser = authResult.user
                 ?: return AuthResult.Error("Unable to create user session in Firebase.")
@@ -147,7 +153,7 @@ class AuthRepository(
         }
 
         return try {
-            val auth = FirebaseAuth.getInstance()
+            val auth = getFirebaseAuth()
             val authResult = auth.signInWithEmailAndPassword(trimmedEmail, password).await()
             val firebaseUser = authResult.user
                 ?: return AuthResult.Error("Unable to retrieve Firebase user.")
@@ -205,7 +211,7 @@ class AuthRepository(
             return Pair(false, "Please enter a valid email address.")
         }
         return try {
-            FirebaseAuth.getInstance().sendPasswordResetEmail(trimmed).await()
+            getFirebaseAuth().sendPasswordResetEmail(trimmed).await()
             Pair(true, "Password reset instructions have been dispatched by Firebase to $trimmed.")
         } catch (e: Exception) {
             Pair(false, e.localizedMessage ?: "Failed to send reset email via Firebase.")
@@ -217,7 +223,7 @@ class AuthRepository(
             return Pair(false, "New password must be at least 8 characters.")
         }
         return try {
-            val currentUser = FirebaseAuth.getInstance().currentUser
+            val currentUser = getFirebaseAuth().currentUser
             if (currentUser != null) {
                 currentUser.updatePassword(newPass).await()
             }
@@ -230,7 +236,7 @@ class AuthRepository(
 
     fun logout() {
         try {
-            FirebaseAuth.getInstance().signOut()
+            getFirebaseAuth().signOut()
         } catch (_: Exception) {}
         setActiveUserId(null)
     }
@@ -242,14 +248,14 @@ class AuthRepository(
         database.userProfileDao().deleteProfile(userId)
         database.userDao().deleteUser(userId)
         try {
-            FirebaseAuth.getInstance().currentUser?.delete()?.await()
+            getFirebaseAuth().currentUser?.delete()?.await()
         } catch (_: Exception) {}
         setActiveUserId(null)
     }
 
     suspend fun getUser(userId: String): UserEntity? {
         var user = database.userDao().getUserById(userId)
-        val firebaseUser = try { FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+        val firebaseUser = try { getFirebaseAuth().currentUser } catch (_: Exception) { null }
         if (user == null && firebaseUser != null && firebaseUser.uid == userId) {
             val name = firebaseUser.displayName?.takeIf { it.isNotBlank() }
                 ?: firebaseUser.email?.substringBefore("@")?.replace(".", " ")?.split(" ")?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
@@ -281,7 +287,7 @@ class AuthRepository(
                 val profileUpdate = UserProfileChangeRequest.Builder()
                     .setDisplayName(trimmed)
                     .build()
-                FirebaseAuth.getInstance().currentUser?.updateProfile(profileUpdate)?.await()
+                getFirebaseAuth().currentUser?.updateProfile(profileUpdate)?.await()
             } catch (_: Exception) {}
             val updatedUser = database.userDao().getUserById(userId)
             if (updatedUser != null) {
