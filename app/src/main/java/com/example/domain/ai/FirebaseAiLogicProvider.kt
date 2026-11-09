@@ -176,7 +176,7 @@ class FirebaseAiLogicProvider : AiProvider {
                 fallbackCall = { fallbackFoodFitModel.generateContent(prompt).text },
                 taskName = "FoodFit"
             )
-            parseFoodFitJson(responseText ?: "", request.query)
+            AiJsonParsers.parseFoodFitJson(responseText ?: "", request.query)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -207,7 +207,7 @@ class FirebaseAiLogicProvider : AiProvider {
                 fallbackCall = { fallbackRecipeModel.generateContent(prompt).text },
                 taskName = "RecipeGeneration"
             )
-            parseRecipesJson(responseText ?: "", count)
+            AiJsonParsers.parseRecipesJson(responseText ?: "", count)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

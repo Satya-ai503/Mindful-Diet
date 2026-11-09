@@ -344,6 +344,113 @@ class ExampleUnitTest {
         assertTrue(hi.goodFitBadge.isNotBlank())
         assertTrue(hi.couldAdjustBadge.isNotBlank())
         assertTrue(hi.checkFirstBadge.isNotBlank())
+        assertTrue(hi.geminiApiKeyLabel.isNotBlank())
+        assertTrue(en.geminiApiKeyLabel.isNotBlank())
+    }
+
+    @Test
+    fun testGeminiApiKeyManagerOverride() {
+        com.example.domain.ai.GeminiApiKeyManager.setInMemoryKey("test_api_key_12345")
+        assertEquals("test_api_key_12345", com.example.domain.ai.GeminiApiKeyManager.getEffectiveApiKey(null))
+        assertTrue(com.example.domain.ai.GeminiApiKeyManager.hasValidKey(null))
+
+        com.example.domain.ai.GeminiApiKeyManager.setInMemoryKey(null)
+    }
+
+    @Test
+    fun testAiOrchestratorFallbackWhenFirebaseAiFails() = kotlinx.coroutines.runBlocking {
+        // Mock failing Firebase provider with App Check error
+        val failingFirebaseProvider = object : com.example.domain.ai.AiProvider {
+            override suspend fun proposeFoodFit(request: com.example.domain.ai.AiFoodFitRequest): Result<com.example.domain.ai.AiFoodFitProposal> {
+                return Result.failure(Exception("Firebase App Check token is invalid."))
+            }
+            override suspend fun proposeRecipes(promptContext: String, count: Int): Result<List<com.example.domain.ai.AiRecipeProposal>> {
+                return Result.failure(Exception("Firebase App Check token is invalid."))
+            }
+            override suspend fun sendConversationalMessage(history: List<com.example.domain.ai.ChatMessage>, prompt: String, context: String): Result<String> {
+                return Result.failure(Exception("Firebase App Check token is invalid."))
+            }
+        }
+
+        // Mock successful Direct Gemini provider (using Gemini API Key)
+        val successfulDirectProvider = object : com.example.domain.ai.AiProvider {
+            override suspend fun proposeFoodFit(request: com.example.domain.ai.AiFoodFitRequest): Result<com.example.domain.ai.AiFoodFitProposal> {
+                return Result.success(
+                    com.example.domain.ai.AiFoodFitProposal(
+                        dishName = "Moong Dal",
+                        identifiedIngredients = listOf("Moong Dal", "Turmeric"),
+                        unknownOrUncertainIngredients = emptyList(),
+                        intendedCategory = "Main",
+                        ayurvedicDoshaTendency = "Tridoshic",
+                        culinaryNotes = "Digestible dal",
+                        proposedAdjustments = emptyList()
+                    )
+                )
+            }
+            override suspend fun proposeRecipes(promptContext: String, count: Int): Result<List<com.example.domain.ai.AiRecipeProposal>> {
+                return Result.success(emptyList())
+            }
+            override suspend fun sendConversationalMessage(history: List<com.example.domain.ai.ChatMessage>, prompt: String, context: String): Result<String> {
+                return Result.success("Namaste! Here is your guidance.")
+            }
+        }
+
+        val orchestrator = com.example.domain.ai.AiOrchestrator(
+            context = null,
+            firebaseProvider = failingFirebaseProvider,
+            directProvider = successfulDirectProvider
+        )
+
+        val result = orchestrator.assessFoodFit("Moong Dal", null)
+        assertTrue(result.isSuccess)
+        val (assessment, proposal) = result.getOrThrow()
+        assertEquals("Moong Dal", proposal.dishName)
+        assertEquals(FitVerdict.GOOD_FIT, assessment.verdict)
+    }
+
+    @Test
+    fun testAiJsonParsersFoodFitAndRecipes() {
+        val sampleFoodFitJson = """
+            {
+              "dishName": "Khichdi",
+              "identifiedIngredients": ["Rice", "Moong Dal", "Ghee"],
+              "unknownOrUncertainIngredients": [],
+              "intendedCategory": "Main",
+              "ayurvedicDoshaTendency": "Tridoshic",
+              "culinaryNotes": "Healing meal.",
+              "proposedAdjustments": []
+            }
+        """.trimIndent()
+        val parsedFit = com.example.domain.ai.AiJsonParsers.parseFoodFitJson(sampleFoodFitJson, "Khichdi")
+        assertTrue(parsedFit.isSuccess)
+        assertEquals("Khichdi", parsedFit.getOrThrow().dishName)
+        assertEquals(3, parsedFit.getOrThrow().identifiedIngredients.size)
+
+        val sampleRecipesJson = """
+            {
+              "recipes": [
+                {
+                  "name": "Moong Dal Soup",
+                  "description": "Light soup",
+                  "prepTimeMinutes": 5,
+                  "cookTimeMinutes": 15,
+                  "servings": 2,
+                  "regionalCuisine": "Indian",
+                  "spiceLevel": "Mild",
+                  "cookware": ["Pot"],
+                  "instructions": ["Boil dal", "Season and serve"],
+                  "suggestedSubstitutions": [],
+                  "ingredients": [
+                    { "name": "Moong Dal", "quantity": 100, "unit": "g" }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsedRecipes = com.example.domain.ai.AiJsonParsers.parseRecipesJson(sampleRecipesJson, 3)
+        assertTrue(parsedRecipes.isSuccess)
+        assertEquals(1, parsedRecipes.getOrThrow().size)
+        assertEquals("Moong Dal Soup", parsedRecipes.getOrThrow()[0].name)
     }
 }
 

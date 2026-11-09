@@ -598,8 +598,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         selectedFoodForFitAssessment.value = Pair(food, assessment)
     }
 
-    // AI ORCHESTRATION LAYER (Firebase AI Logic + Deterministic Rule Engine)
-    val aiOrchestrator = AiOrchestrator()
+    // AI ORCHESTRATION LAYER (Firebase AI Logic + Direct Gemini API Fallback + Deterministic Rule Engine)
+    val aiOrchestrator = AiOrchestrator(context = application)
+
+    fun saveGeminiApiKey(key: String) {
+        com.example.domain.ai.GeminiApiKeyManager.saveUserApiKey(getApplication(), key)
+        _snackbarMessage.value = "Gemini API key saved successfully"
+    }
+
+    fun clearGeminiApiKey() {
+        com.example.domain.ai.GeminiApiKeyManager.clearUserApiKey(getApplication())
+        _snackbarMessage.value = "Gemini API key cleared"
+    }
+
+    fun isGeminiApiKeyConfigured(): Boolean {
+        return com.example.domain.ai.GeminiApiKeyManager.hasValidKey(getApplication())
+    }
+
+    fun getGeminiApiKeyDisplay(): String {
+        val key = com.example.domain.ai.GeminiApiKeyManager.getEffectiveApiKey(getApplication())
+        return if (key.length > 8) {
+            "${key.take(4)}••••••••${key.takeLast(4)}"
+        } else if (key.isNotBlank()) {
+            "••••••••"
+        } else {
+            ""
+        }
+    }
 
     private val _foodFitAssessmentState = MutableStateFlow<AiFoodFitUiState>(AiFoodFitUiState.Idle)
     val foodFitAssessmentState: StateFlow<AiFoodFitUiState> = _foodFitAssessmentState.asStateFlow()

@@ -145,7 +145,14 @@ data class AppStrings(
     // Quick Log Dialog
     val quickLogTitle: String,
     val selectMealType: String,
-    val enterPortion: String
+    val enterPortion: String,
+
+    // Gemini API Key Fallback
+    val geminiApiKeyLabel: String,
+    val geminiApiKeyDescription: String,
+    val setGeminiKey: String,
+    val geminiKeyConfigured: String,
+    val geminiKeyNotConfigured: String
 )
 
 val EnglishStrings = AppStrings(
@@ -268,7 +275,13 @@ val EnglishStrings = AppStrings(
 
     quickLogTitle = "Log Food",
     selectMealType = "Meal Category",
-    enterPortion = "Portion Size"
+    enterPortion = "Portion Size",
+
+    geminiApiKeyLabel = "Google Gemini API Key",
+    geminiApiKeyDescription = "Direct fallback when Firebase App Check is unavailable",
+    setGeminiKey = "Set Gemini Key",
+    geminiKeyConfigured = "Configured (Active Fallback)",
+    geminiKeyNotConfigured = "Not Configured"
 )
 
 val HindiStrings = AppStrings(
@@ -391,7 +404,13 @@ val HindiStrings = AppStrings(
 
     quickLogTitle = "भोजन दर्ज करें",
     selectMealType = "भोजन की श्रेणी",
-    enterPortion = "मात्रा का चयन करें"
+    enterPortion = "मात्रा का चयन करें",
+
+    geminiApiKeyLabel = "गूगल जेमिनी एपीआई कुंजी",
+    geminiApiKeyDescription = "फ़ायरबेस ऐप चेक उपलब्ध न होने पर प्रत्यक्ष बैकअप",
+    setGeminiKey = "जेमिनी कुंजी दर्ज करें",
+    geminiKeyConfigured = "सक्रिय बैकअप",
+    geminiKeyNotConfigured = "दर्ज नहीं है"
 )
 
 val LocalAppStrings = compositionLocalOf { EnglishStrings }

@@ -41,6 +41,11 @@ import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -86,6 +91,8 @@ fun ProfileScreen(viewModel: MainViewModel) {
     var showConsentDialog by remember { mutableStateOf(false) }
     var showEditNameDialog by remember { mutableStateOf(false) }
     var editNameInput by remember { mutableStateOf("") }
+    var showGeminiKeyDialog by remember { mutableStateOf(false) }
+    var geminiKeyInput by remember { mutableStateOf("") }
 
     // Password change fields
     var oldPass by remember { mutableStateOf("") }
@@ -421,6 +428,34 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(strings.changePassword)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = {
+                        geminiKeyInput = com.example.domain.ai.GeminiApiKeyManager.getEffectiveApiKey()
+                        showGeminiKeyDialog = true
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("btn_gemini_api_key")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(strings.geminiApiKeyLabel)
+                        }
+                        Text(
+                            text = if (viewModel.isGeminiApiKeyConfigured()) strings.geminiKeyConfigured else strings.geminiKeyNotConfigured,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (viewModel.isGeminiApiKeyConfigured()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                        )
                     }
                 }
 
@@ -827,6 +862,84 @@ fun ProfileScreen(viewModel: MainViewModel) {
             dismissButton = {
                 TextButton(onClick = { showEditNameDialog = false }) {
                     Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // GEMINI API KEY CONFIGURATION DIALOG
+    if (showGeminiKeyDialog) {
+        var keyVisible by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { showGeminiKeyDialog = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(strings.geminiApiKeyLabel, fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = strings.geminiApiKeyDescription,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = geminiKeyInput,
+                        onValueChange = { geminiKeyInput = it },
+                        label = { Text("Gemini API Key") },
+                        placeholder = { Text("AIzaSy...") },
+                        singleLine = true,
+                        visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { keyVisible = !keyVisible }) {
+                                Icon(
+                                    imageVector = if (keyVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                    contentDescription = null
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("input_gemini_api_key")
+                    )
+                    if (viewModel.isGeminiApiKeyConfigured()) {
+                        Text(
+                            text = "Current: ${viewModel.getGeminiApiKeyDisplay()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.saveGeminiApiKey(geminiKeyInput)
+                        showGeminiKeyDialog = false
+                    },
+                    modifier = Modifier.testTag("btn_save_gemini_key")
+                ) {
+                    Text(strings.save)
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (viewModel.isGeminiApiKeyConfigured()) {
+                        TextButton(
+                            onClick = {
+                                viewModel.clearGeminiApiKey()
+                                geminiKeyInput = ""
+                                showGeminiKeyDialog = false
+                            }
+                        ) {
+                            Text(strings.delete)
+                        }
+                    }
+                    TextButton(onClick = { showGeminiKeyDialog = false }) {
+                        Text(strings.cancel)
+                    }
                 }
             }
         )
