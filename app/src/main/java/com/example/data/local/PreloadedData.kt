@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import com.example.data.local.entity.FeedbackEntity
 import com.example.data.local.entity.FoodEntity
 import com.example.data.local.entity.RecipeEntity
 
@@ -597,6 +598,57 @@ object PreloadedData {
             dietaryTags = "Vegetarian,Jain,Gluten-free",
             allergenTags = "Dairy,Tree nuts",
             spiceLevel = "Mild"
+        )
+    )
+
+    val sampleFeedbacks = listOf(
+        FeedbackEntity(
+            id = "fb_sample_1",
+            userId = "community_user_1",
+            userName = "Aarav Sharma",
+            userEmail = "aarav.s@mindfuldiet.in",
+            category = "AI Nutrition",
+            rating = 5,
+            title = "Incredible ICMR protein & macro accuracy for vegetarian meals!",
+            comment = "As someone tracking plant-based protein from lentils and paneer, having IFCT-grounded data without random guesswork is a game changer for my fitness goals.",
+            timestamp = System.currentTimeMillis() - 86400000L * 2,
+            status = "Implemented"
+        ),
+        FeedbackEntity(
+            id = "fb_sample_2",
+            userId = "community_user_2",
+            userName = "Priya Nair",
+            userEmail = "priya.n@mindfuldiet.in",
+            category = "Recipes & Cooking",
+            rating = 5,
+            title = "Love the Ayurvedic spice balances & cookware substitutions",
+            comment = "The recipe recommendations considering my available kadhai and pressure cooker make dinner so effortless. Please add more traditional Kerala breakfast dishes!",
+            timestamp = System.currentTimeMillis() - 86400000L * 4,
+            status = "Planned"
+        ),
+        FeedbackEntity(
+            id = "fb_sample_3",
+            userId = "community_user_3",
+            userName = "Rohit Verma",
+            userEmail = "rohit.v@mindfuldiet.in",
+            category = "Food Assessment",
+            rating = 5,
+            title = "Food-Fit craving analysis gives genuine Indian health tips",
+            comment = "Assessed Samosa and Dal Makhani, and the clinical suggestions on portion sizes and tempering adjustments were both practical and culturally rooted.",
+            timestamp = System.currentTimeMillis() - 86400000L * 6,
+            status = "Implemented"
+        ),
+        FeedbackEntity(
+            id = "fb_sample_4",
+            userId = "community_user_4",
+            userName = "Ananya Iyer",
+            userEmail = "ananya.i@mindfuldiet.in",
+            category = "Feature Request",
+            rating = 5,
+            title = "Bilingual Hindi and English switch works seamlessly",
+            comment = "My mother can easily read the app in Hindi, while I use English. The translations for ingredients like hing and jeera are spot on.",
+            timestamp = System.currentTimeMillis() - 86400000L * 8,
+            status = "Implemented"
         )
     )
 }

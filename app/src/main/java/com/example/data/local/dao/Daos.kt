@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.example.data.local.entity.ActivityLogEntity
+import com.example.data.local.entity.FeedbackEntity
 import com.example.data.local.entity.FoodEntity
 import com.example.data.local.entity.MealLogEntity
 import com.example.data.local.entity.RecipeEntity
@@ -160,4 +161,25 @@ interface ActivityLogDao {
 
     @Query("DELETE FROM activity_logs WHERE userId = :userId")
     suspend fun deleteAllActivityLogsForUser(userId: String)
+}
+
+@Dao
+interface FeedbackDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFeedback(feedback: FeedbackEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllFeedbacks(feedbacks: List<FeedbackEntity>)
+
+    @Query("SELECT * FROM user_feedbacks ORDER BY timestamp DESC")
+    fun getAllFeedbacksFlow(): Flow<List<FeedbackEntity>>
+
+    @Query("SELECT * FROM user_feedbacks WHERE userId = :userId ORDER BY timestamp DESC")
+    fun getUserFeedbacksFlow(userId: String): Flow<List<FeedbackEntity>>
+
+    @Query("SELECT * FROM user_feedbacks ORDER BY timestamp DESC")
+    suspend fun getAllFeedbacks(): List<FeedbackEntity>
+
+    @Query("DELETE FROM user_feedbacks WHERE id = :id")
+    suspend fun deleteFeedback(id: String)
 }

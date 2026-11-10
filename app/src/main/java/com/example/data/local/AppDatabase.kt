@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.local.dao.ActivityLogDao
+import com.example.data.local.dao.FeedbackDao
 import com.example.data.local.dao.FoodDao
 import com.example.data.local.dao.MealLogDao
 import com.example.data.local.dao.RecipeDao
@@ -13,6 +14,7 @@ import com.example.data.local.dao.UserDao
 import com.example.data.local.dao.UserProfileDao
 import com.example.data.local.dao.WaterLogDao
 import com.example.data.local.entity.ActivityLogEntity
+import com.example.data.local.entity.FeedbackEntity
 import com.example.data.local.entity.FoodEntity
 import com.example.data.local.entity.MealLogEntity
 import com.example.data.local.entity.RecipeEntity
@@ -31,9 +33,10 @@ import kotlinx.coroutines.launch
         RecipeEntity::class,
         MealLogEntity::class,
         WaterLogEntity::class,
-        ActivityLogEntity::class
+        ActivityLogEntity::class,
+        FeedbackEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -45,6 +48,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun mealLogDao(): MealLogDao
     abstract fun waterLogDao(): WaterLogDao
     abstract fun activityLogDao(): ActivityLogDao
+    abstract fun feedbackDao(): FeedbackDao
 
     companion object {
         @Volatile
@@ -56,14 +60,17 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "mindful_diet.db"
-                ).addCallback(object : Callback() {
+                )
+                .fallbackToDestructiveMigration(true)
+                .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)
-                        // Seed preloaded food database and recipe library
+                        // Seed preloaded food database, recipe library, and community feedback
                         coroutineScope.launch(Dispatchers.IO) {
                             val database = getDatabase(context, coroutineScope)
                             database.foodDao().insertAllFoods(PreloadedData.foods)
                             database.recipeDao().insertAllRecipes(PreloadedData.recipes)
+                            database.feedbackDao().insertAllFeedbacks(PreloadedData.sampleFeedbacks)
                         }
                     }
                 }).build()

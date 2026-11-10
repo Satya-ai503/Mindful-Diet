@@ -30,7 +30,7 @@ class DirectGeminiApiProvider(
         val apiKey = GeminiApiKeyManager.getEffectiveApiKey(context)
         if (apiKey.isBlank()) {
             return Result.failure(
-                IllegalStateException("Gemini API key is not configured. Please enter your Gemini API key in Profile Settings.")
+                IllegalStateException("Gemini API key is not configured.")
             )
         }
 
@@ -71,7 +71,7 @@ class DirectGeminiApiProvider(
         val apiKey = GeminiApiKeyManager.getEffectiveApiKey(context)
         if (apiKey.isBlank()) {
             return Result.failure(
-                IllegalStateException("Gemini API key is not configured. Please enter your Gemini API key in Profile Settings.")
+                IllegalStateException("Gemini API key is not configured.")
             )
         }
 
@@ -109,7 +109,7 @@ class DirectGeminiApiProvider(
         val apiKey = GeminiApiKeyManager.getEffectiveApiKey(context = this.context)
         if (apiKey.isBlank()) {
             return Result.failure(
-                IllegalStateException("Gemini API key is not configured. Please enter your Gemini API key in Profile Settings.")
+                IllegalStateException("Gemini API key is not configured.")
             )
         }
 

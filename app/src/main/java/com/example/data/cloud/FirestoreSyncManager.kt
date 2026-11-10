@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.example.R
 import com.example.data.local.entity.ActivityLogEntity
+import com.example.data.local.entity.FeedbackEntity
 import com.example.data.local.entity.MealLogEntity
 import com.example.data.local.entity.UserEntity
 import com.example.data.local.entity.UserProfileEntity
@@ -148,6 +149,61 @@ class FirestoreSyncManager(private val context: Context) {
             Log.d("FirestoreSync", "Synced activity log ${activity.id} to Firestore")
         } catch (e: Exception) {
             Log.w("FirestoreSync", "Offline or failed to sync activity log: ${e.message}")
+        }
+    }
+
+    suspend fun syncFeedback(feedback: FeedbackEntity) {
+        try {
+            val docRef = db.collection("feedbacks").document(feedback.id)
+            val data = mapOf(
+                "feedbackId" to feedback.id,
+                "userId" to feedback.userId,
+                "userName" to feedback.userName,
+                "userEmail" to feedback.userEmail,
+                "category" to feedback.category,
+                "rating" to feedback.rating,
+                "title" to feedback.title,
+                "comment" to feedback.comment,
+                "timestamp" to feedback.timestamp,
+                "status" to feedback.status,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(data, SetOptions.merge()).await()
+            Log.d("FirestoreSync", "Synced feedback ${feedback.id} to Firestore")
+        } catch (e: Exception) {
+            Log.w("FirestoreSync", "Offline or failed to sync feedback: ${e.message}")
+        }
+    }
+
+    suspend fun fetchRecentFeedbacks(): List<FeedbackEntity> {
+        return try {
+            val snapshot = db.collection("feedbacks")
+                .orderBy("timestamp", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .limit(20)
+                .get()
+                .await()
+
+            snapshot.documents.mapNotNull { doc ->
+                try {
+                    FeedbackEntity(
+                        id = doc.getString("feedbackId") ?: doc.id,
+                        userId = doc.getString("userId") ?: "",
+                        userName = doc.getString("userName") ?: "Mindful Member",
+                        userEmail = doc.getString("userEmail") ?: "",
+                        category = doc.getString("category") ?: "General",
+                        rating = doc.getLong("rating")?.toInt() ?: 5,
+                        title = doc.getString("title") ?: "",
+                        comment = doc.getString("comment") ?: "",
+                        timestamp = doc.getLong("timestamp") ?: System.currentTimeMillis(),
+                        status = doc.getString("status") ?: "Under Review"
+                    )
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("FirestoreSync", "Failed to fetch cloud feedbacks: ${e.message}")
+            emptyList()
         }
     }
 }

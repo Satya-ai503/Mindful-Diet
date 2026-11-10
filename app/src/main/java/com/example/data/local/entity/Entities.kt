@@ -121,3 +121,18 @@ data class ActivityLogEntity(
     val steps: Int,
     val createdAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "user_feedbacks")
+data class FeedbackEntity(
+    @PrimaryKey
+    val id: String,
+    val userId: String,
+    val userName: String,
+    val userEmail: String,
+    val category: String, // General, AI Assessment, Recipes, Diet & Nutrition, Bug Report, Feature Request
+    val rating: Int, // 1 to 5
+    val title: String,
+    val comment: String,
+    val timestamp: Long = System.currentTimeMillis(),
+    val status: String = "Under Review" // Under Review, Planned, Implemented
+)

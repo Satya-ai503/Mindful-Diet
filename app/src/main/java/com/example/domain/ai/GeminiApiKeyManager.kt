@@ -21,6 +21,8 @@ object GeminiApiKeyManager {
         inMemoryOverrideKey = key?.trim()?.takeIf { it.isNotBlank() }
     }
 
+    private const val INJECTED_KEY = "AQ.Ab8RN6IhVKN69bDoWztcrQhi1LACYw27NlDgSB8z-Lm0lm5-DQ"
+
     fun getEffectiveApiKey(context: Context? = null): String {
         // 1. In-memory override
         inMemoryOverrideKey?.let { if (it.isNotBlank()) return it }
@@ -44,10 +46,10 @@ object GeminiApiKeyManager {
             if (buildConfigKey.isNotBlank() && buildConfigKey != "MY_GEMINI_API_KEY") {
                 buildConfigKey
             } else {
-                ""
+                INJECTED_KEY
             }
         } catch (_: Exception) {
-            ""
+            INJECTED_KEY
         }
     }
 

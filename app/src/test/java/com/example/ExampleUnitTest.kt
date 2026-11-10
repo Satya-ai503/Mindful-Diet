@@ -452,5 +452,19 @@ class ExampleUnitTest {
         assertEquals(1, parsedRecipes.getOrThrow().size)
         assertEquals("Moong Dal Soup", parsedRecipes.getOrThrow()[0].name)
     }
+
+    @Test
+    fun testFeedbackEntityAndSampleCommunityFeedbacks() {
+        val samples = com.example.data.local.PreloadedData.sampleFeedbacks
+        assertTrue(samples.isNotEmpty())
+        assertEquals(4, samples.size)
+        samples.forEach { fb ->
+            assertTrue(fb.id.isNotBlank())
+            assertTrue(fb.title.isNotBlank())
+            assertTrue(fb.comment.isNotBlank())
+            assertTrue(fb.rating in 1..5)
+            assertTrue(fb.category.isNotBlank())
+        }
+    }
 }
 

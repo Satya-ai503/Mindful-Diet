@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.data.cloud.FirestoreSyncManager
 import com.example.data.local.AppDatabase
 import com.example.data.local.entity.ActivityLogEntity
+import com.example.data.local.entity.FeedbackEntity
 import com.example.data.local.entity.FoodEntity
 import com.example.data.local.entity.MealLogEntity
 import com.example.data.local.entity.RecipeEntity
@@ -413,5 +414,28 @@ class MindfulDietRepository(
 
     suspend fun getActivityLogsBetweenDates(userId: String, startDate: String, endDate: String): List<ActivityLogEntity> {
         return database.activityLogDao().getActivityLogsBetweenDates(userId, startDate, endDate)
+    }
+}
+
+class FeedbackRepository(
+    private val database: AppDatabase,
+    private val firestoreSync: FirestoreSyncManager?
+) {
+    fun getAllFeedbacksFlow(): Flow<List<FeedbackEntity>> =
+        database.feedbackDao().getAllFeedbacksFlow()
+
+    fun getUserFeedbacksFlow(userId: String): Flow<List<FeedbackEntity>> =
+        database.feedbackDao().getUserFeedbacksFlow(userId)
+
+    suspend fun submitFeedback(feedback: FeedbackEntity) {
+        database.feedbackDao().insertFeedback(feedback)
+        firestoreSync?.syncFeedback(feedback)
+    }
+
+    suspend fun refreshFeedbacksFromCloud() {
+        val cloudFeedbacks = firestoreSync?.fetchRecentFeedbacks() ?: emptyList()
+        if (cloudFeedbacks.isNotEmpty()) {
+            database.feedbackDao().insertAllFeedbacks(cloudFeedbacks)
+        }
     }
 }

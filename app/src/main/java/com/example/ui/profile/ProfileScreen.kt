@@ -41,8 +41,12 @@ import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.RateReview
+import androidx.compose.material.icons.filled.VolunteerActivism
+import com.example.ui.feedback.FeedbackDialog
+import com.example.ui.legal.PrivacyPolicyDialog
+import com.example.ui.legal.TermsOfServiceDialog
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -64,6 +68,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -91,8 +96,10 @@ fun ProfileScreen(viewModel: MainViewModel) {
     var showConsentDialog by remember { mutableStateOf(false) }
     var showEditNameDialog by remember { mutableStateOf(false) }
     var editNameInput by remember { mutableStateOf("") }
-    var showGeminiKeyDialog by remember { mutableStateOf(false) }
-    var geminiKeyInput by remember { mutableStateOf("") }
+    var showFeedbackDialog by remember { mutableStateOf(false) }
+    var feedbackInitialTab by remember { mutableIntStateOf(0) }
+    var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
+    var showTermsOfServiceDialog by remember { mutableStateOf(false) }
 
     // Password change fields
     var oldPass by remember { mutableStateOf("") }
@@ -390,14 +397,111 @@ fun ProfileScreen(viewModel: MainViewModel) {
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // PRIVACY, SECURITY & ACCOUNT ACTIONS
+        // FEEDBACK & COMMUNITY
         Card(
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Security & Privacy", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.VolunteerActivism, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Text(strings.feedbackSectionTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = strings.feedbackSectionSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            feedbackInitialTab = 1
+                            showFeedbackDialog = true
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f).testTag("btn_share_feedback")
+                    ) {
+                        Icon(Icons.Default.RateReview, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(strings.shareFeedbackTab, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            feedbackInitialTab = 0
+                            showFeedbackDialog = true
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f).testTag("btn_community_feedbacks")
+                    ) {
+                        Text(strings.communityFeedbacksTab, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // PRIVACY, SECURITY & LEGAL ACTIONS
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(strings.legalAndPoliciesTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = { showPrivacyPolicyDialog = true },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("btn_privacy_policy")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.PrivacyTip, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(strings.privacyPolicyTitle)
+                        }
+                        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = { showTermsOfServiceDialog = true },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("btn_terms_of_service")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(strings.termsOfServiceTitle)
+                        }
+                        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(8.dp))
 
                 OutlinedButton(
@@ -406,9 +510,9 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     modifier = Modifier.fillMaxWidth().testTag("btn_consent_privacy")
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.PrivacyTip, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Privacy, Consent & Data Ownership")
+                        Text("Consent & Data Ownership Overview")
                     }
                 }
 
@@ -431,33 +535,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
 
-                OutlinedButton(
-                    onClick = {
-                        geminiKeyInput = com.example.domain.ai.GeminiApiKeyManager.getEffectiveApiKey()
-                        showGeminiKeyDialog = true
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("btn_gemini_api_key")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.geminiApiKeyLabel)
-                        }
-                        Text(
-                            text = if (viewModel.isGeminiApiKeyConfigured()) strings.geminiKeyConfigured else strings.geminiKeyNotConfigured,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (viewModel.isGeminiApiKeyConfigured()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                        )
-                    }
-                }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -867,81 +945,23 @@ fun ProfileScreen(viewModel: MainViewModel) {
         )
     }
 
-    // GEMINI API KEY CONFIGURATION DIALOG
-    if (showGeminiKeyDialog) {
-        var keyVisible by remember { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { showGeminiKeyDialog = false },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(strings.geminiApiKeyLabel, fontWeight = FontWeight.Bold)
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = strings.geminiApiKeyDescription,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = geminiKeyInput,
-                        onValueChange = { geminiKeyInput = it },
-                        label = { Text("Gemini API Key") },
-                        placeholder = { Text("AIzaSy...") },
-                        singleLine = true,
-                        visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { keyVisible = !keyVisible }) {
-                                Icon(
-                                    imageVector = if (keyVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                                    contentDescription = null
-                                )
-                            }
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().testTag("input_gemini_api_key")
-                    )
-                    if (viewModel.isGeminiApiKeyConfigured()) {
-                        Text(
-                            text = "Current: ${viewModel.getGeminiApiKeyDisplay()}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.saveGeminiApiKey(geminiKeyInput)
-                        showGeminiKeyDialog = false
-                    },
-                    modifier = Modifier.testTag("btn_save_gemini_key")
-                ) {
-                    Text(strings.save)
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (viewModel.isGeminiApiKeyConfigured()) {
-                        TextButton(
-                            onClick = {
-                                viewModel.clearGeminiApiKey()
-                                geminiKeyInput = ""
-                                showGeminiKeyDialog = false
-                            }
-                        ) {
-                            Text(strings.delete)
-                        }
-                    }
-                    TextButton(onClick = { showGeminiKeyDialog = false }) {
-                        Text(strings.cancel)
-                    }
-                }
-            }
+    if (showFeedbackDialog) {
+        FeedbackDialog(
+            viewModel = viewModel,
+            initialTab = feedbackInitialTab,
+            onDismiss = { showFeedbackDialog = false }
+        )
+    }
+
+    if (showPrivacyPolicyDialog) {
+        PrivacyPolicyDialog(
+            onDismiss = { showPrivacyPolicyDialog = false }
+        )
+    }
+
+    if (showTermsOfServiceDialog) {
+        TermsOfServiceDialog(
+            onDismiss = { showTermsOfServiceDialog = false }
         )
     }
 }

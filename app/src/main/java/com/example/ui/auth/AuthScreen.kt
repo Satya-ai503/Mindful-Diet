@@ -79,10 +79,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.material3.Surface
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.MainViewModel
+import com.example.ui.legal.PrivacyPolicyDialog
+import com.example.ui.legal.TermsOfServiceDialog
 
 @Composable
 fun AuthScreen(viewModel: MainViewModel) {
@@ -104,6 +107,10 @@ fun AuthScreen(viewModel: MainViewModel) {
     var showForgotDialog by remember { mutableStateOf(false) }
     var forgotEmail by remember { mutableStateOf("") }
     var forgotMessage by remember { mutableStateOf<String?>(null) }
+
+    // Legal dialogs
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showTermsDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -439,6 +446,38 @@ fun AuthScreen(viewModel: MainViewModel) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(strings.continueWithGoogle, fontWeight = FontWeight.SemiBold)
                     }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = strings.termsOfServiceTitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier
+                                .clickable { showTermsDialog = true }
+                                .testTag("btn_auth_terms")
+                        )
+                        Text(
+                            text = "  •  ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                        Text(
+                            text = strings.privacyPolicyTitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier
+                                .clickable { showPrivacyDialog = true }
+                                .testTag("btn_auth_privacy")
+                        )
+                    }
                 }
             }
 
@@ -499,5 +538,13 @@ fun AuthScreen(viewModel: MainViewModel) {
                 }
             }
         )
+    }
+
+    if (showPrivacyDialog) {
+        PrivacyPolicyDialog(onDismiss = { showPrivacyDialog = false })
+    }
+
+    if (showTermsDialog) {
+        TermsOfServiceDialog(onDismiss = { showTermsDialog = false })
     }
 }

@@ -152,7 +152,27 @@ data class AppStrings(
     val geminiApiKeyDescription: String,
     val setGeminiKey: String,
     val geminiKeyConfigured: String,
-    val geminiKeyNotConfigured: String
+    val geminiKeyNotConfigured: String,
+
+    // Feedback & Community
+    val feedbackSectionTitle: String,
+    val feedbackSectionSubtitle: String,
+    val shareFeedbackBtn: String,
+    val communityFeedbacksTab: String,
+    val shareFeedbackTab: String,
+    val feedbackRatingLabel: String,
+    val feedbackCategoryLabel: String,
+    val feedbackTitleHint: String,
+    val feedbackCommentHint: String,
+    val submitFeedbackBtn: String,
+    val feedbackSuccessMsg: String,
+    val noFeedbacksYet: String,
+
+    // Legal & Compliance
+    val privacyPolicyTitle: String,
+    val termsOfServiceTitle: String,
+    val legalAndPoliciesTitle: String,
+    val termsAndPrivacyNotice: String
 )
 
 val EnglishStrings = AppStrings(
@@ -281,7 +301,25 @@ val EnglishStrings = AppStrings(
     geminiApiKeyDescription = "Direct fallback when Firebase App Check is unavailable",
     setGeminiKey = "Set Gemini Key",
     geminiKeyConfigured = "Configured (Active Fallback)",
-    geminiKeyNotConfigured = "Not Configured"
+    geminiKeyNotConfigured = "Not Configured",
+
+    feedbackSectionTitle = "Feedback & Community",
+    feedbackSectionSubtitle = "Share suggestions, report issues, and view community feedback",
+    shareFeedbackBtn = "Share Feedback & Suggestions",
+    communityFeedbacksTab = "Community Feedback",
+    shareFeedbackTab = "Submit Feedback",
+    feedbackRatingLabel = "Overall Experience",
+    feedbackCategoryLabel = "Category",
+    feedbackTitleHint = "Brief summary (e.g., More regional recipes)",
+    feedbackCommentHint = "Tell us what you loved or how we can improve Mindful Diet...",
+    submitFeedbackBtn = "Submit Feedback",
+    feedbackSuccessMsg = "Thank you! Your feedback helps Mindful Diet improve.",
+    noFeedbacksYet = "No feedback submitted yet. Be the first to share your thoughts!",
+
+    privacyPolicyTitle = "Privacy Policy",
+    termsOfServiceTitle = "Terms of Service",
+    legalAndPoliciesTitle = "Legal & Policies",
+    termsAndPrivacyNotice = "By continuing, you agree to our Terms of Service & Privacy Policy"
 )
 
 val HindiStrings = AppStrings(
@@ -410,7 +448,25 @@ val HindiStrings = AppStrings(
     geminiApiKeyDescription = "फ़ायरबेस ऐप चेक उपलब्ध न होने पर प्रत्यक्ष बैकअप",
     setGeminiKey = "जेमिनी कुंजी दर्ज करें",
     geminiKeyConfigured = "सक्रिय बैकअप",
-    geminiKeyNotConfigured = "दर्ज नहीं है"
+    geminiKeyNotConfigured = "दर्ज नहीं है",
+
+    feedbackSectionTitle = "प्रतिक्रिया और समुदाय",
+    feedbackSectionSubtitle = "सुझाव साझा करें, समस्याओं की रिपोर्ट करें और समुदाय के विचार देखें",
+    shareFeedbackBtn = "प्रतिक्रिया और सुझाव साझा करें",
+    communityFeedbacksTab = "समुदाय की प्रतिक्रिया",
+    shareFeedbackTab = "प्रतिक्रिया भेजें",
+    feedbackRatingLabel = "समग्र अनुभव",
+    feedbackCategoryLabel = "श्रेणी",
+    feedbackTitleHint = "संक्षिप्त शीर्षक (जैसे: अधिक क्षेत्रीय व्यंजन)",
+    feedbackCommentHint = "हमें बताएं कि आपको क्या पसंद आया या हम कैसे सुधार कर सकते हैं...",
+    submitFeedbackBtn = "प्रतिक्रिया सबमिट करें",
+    feedbackSuccessMsg = "धन्यवाद! आपकी प्रतिक्रिया माइंडफुल डाइट को बेहतर बनाने में मदद करती है।",
+    noFeedbacksYet = "अभी तक कोई प्रतिक्रिया नहीं आई है। सबसे पहले अपने विचार साझा करें!",
+
+    privacyPolicyTitle = "गोपनीयता नीति (Privacy Policy)",
+    termsOfServiceTitle = "सेवा की शर्तें (Terms of Service)",
+    legalAndPoliciesTitle = "कानूनी और नीतियां",
+    termsAndPrivacyNotice = "जारी रखकर, आप हमारी सेवा की शर्तों और गोपनीयता नीति से सहमत होते हैं"
 )
 
 val LocalAppStrings = compositionLocalOf { EnglishStrings }

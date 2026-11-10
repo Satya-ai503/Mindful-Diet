@@ -166,14 +166,12 @@ class AiOrchestrator(
         val fbMsg = fbError?.message ?: "Firebase AI error"
         val directMsg = directError?.message ?: "Direct API error"
 
-        return if (fbMsg.contains("App Check", ignoreCase = true) || fbMsg.contains("appcheck", ignoreCase = true)) {
-            if (directMsg.contains("API key is not configured", ignoreCase = true)) {
-                "Firebase AI is unavailable (Firebase App Check token is invalid). Please configure your Google Gemini API key in Profile Settings to continue."
-            } else {
-                "Gemini AI error: $directMsg"
-            }
+        return if (directMsg.isNotBlank() && !directMsg.contains("API key is not configured", ignoreCase = true)) {
+            "Gemini AI error: $directMsg"
+        } else if (fbMsg.isNotBlank()) {
+            fbMsg
         } else {
-            directMsg.ifBlank { fbMsg }
+            "AI service is temporarily unavailable. Please retry."
         }
     }
 }

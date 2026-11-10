@@ -44,15 +44,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -107,9 +100,6 @@ fun AiStudioScreen(
 ) {
     val strings = LocalAppStrings.current
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Food-Fit, 1: Recipe Generator, 2: Ask Chef
-    var showApiKeyDialog by remember { mutableStateOf(false) }
-    var apiKeyInput by remember { mutableStateOf("") }
-
     val foodFitState by viewModel.foodFitAssessmentState.collectAsState()
     val recipeState by viewModel.recipeGenerationState.collectAsState()
     val chatState by viewModel.chatUiState.collectAsState()
@@ -132,47 +122,27 @@ fun AiStudioScreen(
                     .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_mindful_logo),
-                            contentDescription = "Mindful Diet Logo",
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_mindful_logo),
+                        contentDescription = "Mindful Diet Logo",
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
+                    Column {
+                        Text(
+                            text = strings.aiStudioTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        Column {
-                            Text(
-                                text = strings.aiStudioTitle,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = strings.aiStudioSubtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = {
-                            apiKeyInput = com.example.domain.ai.GeminiApiKeyManager.getEffectiveApiKey()
-                            showApiKeyDialog = true
-                        },
-                        modifier = Modifier.testTag("btn_configure_gemini_key")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Key,
-                            contentDescription = strings.geminiApiKeyLabel,
-                            tint = if (viewModel.isGeminiApiKeyConfigured()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        Text(
+                            text = strings.aiStudioSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -260,11 +230,7 @@ fun AiStudioScreen(
                     state = foodFitState,
                     userDiet = userProfile?.dietaryPattern ?: "Vegetarian",
                     onAssess = { query -> viewModel.assessAiFoodFit(query) },
-                    onReset = { viewModel.resetAiStates() },
-                    onConfigureApiKey = {
-                        apiKeyInput = com.example.domain.ai.GeminiApiKeyManager.getEffectiveApiKey()
-                        showApiKeyDialog = true
-                    }
+                    onReset = { viewModel.resetAiStates() }
                 )
                 1 -> RecipeGeneratorTab(
                     state = recipeState,
@@ -274,100 +240,14 @@ fun AiStudioScreen(
                     onLogRecipe = { recipe, mealType ->
                         viewModel.logAiRecipeToMeals(recipe, mealType)
                     },
-                    onReset = { viewModel.resetAiStates() },
-                    onConfigureApiKey = {
-                        apiKeyInput = com.example.domain.ai.GeminiApiKeyManager.getEffectiveApiKey()
-                        showApiKeyDialog = true
-                    }
+                    onReset = { viewModel.resetAiStates() }
                 )
                 2 -> ConversationalGuidanceTab(
                     state = chatState,
                     onSendMessage = { prompt -> viewModel.sendConversationalQuery(prompt) },
-                    onClearChat = { viewModel.clearChatSession() },
-                    onConfigureApiKey = {
-                        apiKeyInput = com.example.domain.ai.GeminiApiKeyManager.getEffectiveApiKey()
-                        showApiKeyDialog = true
-                    }
+                    onClearChat = { viewModel.clearChatSession() }
                 )
             }
-        }
-
-        // GOOGLE GEMINI API KEY DIALOG
-        if (showApiKeyDialog) {
-            var keyVisible by remember { mutableStateOf(false) }
-            AlertDialog(
-                onDismissRequest = { showApiKeyDialog = false },
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(strings.geminiApiKeyLabel, fontWeight = FontWeight.Bold)
-                    }
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = strings.geminiApiKeyDescription,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedTextField(
-                            value = apiKeyInput,
-                            onValueChange = { apiKeyInput = it },
-                            label = { Text("Google Gemini API Key") },
-                            placeholder = { Text("AIzaSy...") },
-                            singleLine = true,
-                            visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                IconButton(onClick = { keyVisible = !keyVisible }) {
-                                    Icon(
-                                        imageVector = if (keyVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                                        contentDescription = null
-                                    )
-                                }
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth().testTag("input_gemini_api_key_dialog")
-                        )
-                        if (viewModel.isGeminiApiKeyConfigured()) {
-                            Text(
-                                text = "Current: ${viewModel.getGeminiApiKeyDisplay()}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            viewModel.saveGeminiApiKey(apiKeyInput)
-                            showApiKeyDialog = false
-                        },
-                        modifier = Modifier.testTag("btn_save_gemini_key_dialog")
-                    ) {
-                        Text(strings.save)
-                    }
-                },
-                dismissButton = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (viewModel.isGeminiApiKeyConfigured()) {
-                            TextButton(
-                                onClick = {
-                                    viewModel.clearGeminiApiKey()
-                                    apiKeyInput = ""
-                                    showApiKeyDialog = false
-                                }
-                            ) {
-                                Text(strings.delete)
-                            }
-                        }
-                        TextButton(onClick = { showApiKeyDialog = false }) {
-                            Text(strings.cancel)
-                        }
-                    }
-                }
-            )
         }
     }
 }
@@ -378,8 +258,7 @@ private fun FoodFitAssessmentTab(
     state: AiFoodFitUiState,
     userDiet: String,
     onAssess: (String) -> Unit,
-    onReset: () -> Unit,
-    onConfigureApiKey: () -> Unit
+    onReset: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     var searchQuery by remember { mutableStateOf("") }
@@ -595,24 +474,12 @@ private fun FoodFitAssessmentTab(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Button(
+                            onClick = { onAssess(searchQuery) },
+                            shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            OutlinedButton(
-                                onClick = { onAssess(searchQuery) },
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Retry Assessment")
-                            }
-                            Button(
-                                onClick = onConfigureApiKey,
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(strings.setGeminiKey)
-                            }
+                            Text("Retry Assessment")
                         }
                     }
                 }
@@ -804,8 +671,7 @@ private fun RecipeGeneratorTab(
     state: AiRecipeUiState,
     onGenerate: (mealType: String, time: Int, spice: String) -> Unit,
     onLogRecipe: (ValidatedRecipe, String) -> Unit,
-    onReset: () -> Unit,
-    onConfigureApiKey: () -> Unit
+    onReset: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     var mealType by remember { mutableStateOf("Lunch") }
@@ -1014,24 +880,12 @@ private fun RecipeGeneratorTab(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Button(
+                            onClick = { onGenerate(mealType, maxTime, spiceLevel) },
+                            shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            OutlinedButton(
-                                onClick = { onGenerate(mealType, maxTime, spiceLevel) },
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Retry Generation")
-                            }
-                            Button(
-                                onClick = onConfigureApiKey,
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(strings.setGeminiKey)
-                            }
+                            Text("Retry Generation")
                         }
                     }
                 }
@@ -1370,8 +1224,7 @@ private fun ValidatedRecipeCard(
 private fun ConversationalGuidanceTab(
     state: AiChatUiState,
     onSendMessage: (String) -> Unit,
-    onClearChat: () -> Unit,
-    onConfigureApiKey: () -> Unit
+    onClearChat: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     var promptInput by remember { mutableStateOf("") }
@@ -1533,18 +1386,12 @@ private fun ConversationalGuidanceTab(
                         color = MaterialTheme.colorScheme.errorContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(modifier = Modifier.padding(10.dp)) {
                             Text(
                                 text = state.errorMessage,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
-                            OutlinedButton(
-                                onClick = onConfigureApiKey,
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(strings.setGeminiKey)
-                            }
                         }
                     }
                 }

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
 import com.example.data.local.PreloadedData
 import com.example.data.local.entity.ActivityLogEntity
+import com.example.data.local.entity.FeedbackEntity
 import com.example.data.local.entity.FoodEntity
 import com.example.data.local.entity.MealLogEntity
 import com.example.data.local.entity.RecipeEntity
@@ -14,6 +15,7 @@ import com.example.data.local.entity.UserProfileEntity
 import com.example.data.local.entity.WaterLogEntity
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.AuthResult
+import com.example.data.repository.FeedbackRepository
 import com.example.data.repository.MindfulDietRepository
 import com.example.domain.FoodFitAssessment
 import com.example.domain.FoodFitEngine
@@ -98,6 +100,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val syncManager = com.example.data.cloud.FirestoreSyncManager(application)
     val authRepo = AuthRepository(database, syncManager, application)
     val dietRepo = MindfulDietRepository(database, syncManager)
+    val feedbackRepo = FeedbackRepository(database, syncManager)
+
+    val feedbacks: StateFlow<List<FeedbackEntity>> = feedbackRepo.getAllFeedbacksFlow()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PreloadedData.sampleFeedbacks)
 
     private val _currentDestination = MutableStateFlow(AppDestination.AUTH)
     val currentDestination: StateFlow<AppDestination> = _currentDestination.asStateFlow()
@@ -196,6 +202,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (database.recipeDao().getCount() == 0) {
                 database.recipeDao().insertAllRecipes(PreloadedData.recipes)
             }
+            if (database.feedbackDao().getAllFeedbacks().isEmpty()) {
+                database.feedbackDao().insertAllFeedbacks(PreloadedData.sampleFeedbacks)
+            }
+            refreshFeedbacks()
             checkExistingSession()
         }
     }
@@ -758,6 +768,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearChatSession() {
         _chatUiState.value = AiChatUiState()
+    }
+
+    fun submitFeedback(
+        category: String,
+        rating: Int,
+        title: String,
+        comment: String,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val user = _currentUser.value
+        val userId = user?.id ?: _activeUserId.value ?: "guest_user"
+        val userName = user?.fullName?.takeIf { it.isNotBlank() } ?: "Mindful Member"
+        val userEmail = user?.email ?: ""
+
+        val feedback = FeedbackEntity(
+            id = UUID.randomUUID().toString(),
+            userId = userId,
+            userName = userName,
+            userEmail = userEmail,
+            category = category,
+            rating = rating.coerceIn(1, 5),
+            title = title.trim(),
+            comment = comment.trim(),
+            timestamp = System.currentTimeMillis(),
+            status = "Under Review"
+        )
+
+        viewModelScope.launch {
+            try {
+                feedbackRepo.submitFeedback(feedback)
+                _snackbarMessage.value = "Thank you! Your feedback helps Mindful Diet improve."
+                onComplete(true)
+            } catch (e: Exception) {
+                _snackbarMessage.value = "Feedback saved locally."
+                onComplete(true)
+            }
+        }
+    }
+
+    fun refreshFeedbacks() {
+        viewModelScope.launch {
+            try {
+                feedbackRepo.refreshFeedbacksFromCloud()
+            } catch (_: Exception) {}
+        }
     }
 
     private fun getTodayDateString(): String {
