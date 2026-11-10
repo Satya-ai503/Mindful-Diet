@@ -41,6 +41,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -237,7 +238,18 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                     )
                 }
 
-                Spacer(modifier = Modifier.size(48.dp))
+                TextButton(
+                    onClick = {
+                        buildUpdatedProfile(complete = true)
+                    },
+                    modifier = Modifier.testTag("btn_onboarding_skip")
+                ) {
+                    Text(
+                        text = "Skip",
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))

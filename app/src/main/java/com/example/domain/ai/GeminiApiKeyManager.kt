@@ -2,6 +2,7 @@ package com.example.domain.ai
 
 import android.content.Context
 import android.util.Log
+import androidx.core.content.edit
 import com.example.BuildConfig
 
 /**
@@ -61,14 +62,14 @@ object GeminiApiKeyManager {
     fun saveUserApiKey(context: Context, key: String) {
         val trimmed = key.trim()
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_USER_API_KEY, trimmed).apply()
+        prefs.edit { putString(KEY_USER_API_KEY, trimmed) }
         inMemoryOverrideKey = trimmed.takeIf { it.isNotBlank() }
         Log.i(TAG, "User Gemini API key saved successfully.")
     }
 
     fun clearUserApiKey(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().remove(KEY_USER_API_KEY).apply()
+        prefs.edit { remove(KEY_USER_API_KEY) }
         inMemoryOverrideKey = null
         Log.i(TAG, "User Gemini API key cleared.")
     }

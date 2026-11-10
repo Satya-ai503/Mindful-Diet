@@ -167,7 +167,11 @@ class AiOrchestrator(
         val directMsg = directError?.message ?: "Direct API error"
 
         return if (directMsg.isNotBlank() && !directMsg.contains("API key is not configured", ignoreCase = true)) {
-            "Gemini AI error: $directMsg"
+            if (directMsg.startsWith("Gemini", ignoreCase = true) || directMsg.startsWith("The AI", ignoreCase = true)) {
+                directMsg
+            } else {
+                "Gemini AI error: $directMsg"
+            }
         } else if (fbMsg.isNotBlank()) {
             fbMsg
         } else {

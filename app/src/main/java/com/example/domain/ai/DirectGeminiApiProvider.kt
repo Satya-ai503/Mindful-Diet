@@ -149,9 +149,10 @@ class DirectGeminiApiProvider(
         apiKey: String
     ): String {
         val modelsToTry = listOf(
-            GeminiConfigService.PRIMARY_MODEL,   // gemini-3.8-flash
-            GeminiConfigService.FALLBACK_MODEL,  // gemini-3.5-flash-lite
-            "gemini-2.5-flash"
+            GeminiConfigService.FALLBACK_MODEL, // gemini-3.5-flash-lite (high availability, ~2s response)
+            GeminiConfigService.PRIMARY_MODEL,  // gemini-3.8-flash
+            "gemini-flash-lite-latest",
+            "gemini-3.5-flash"
         )
 
         var lastException: Exception? = null
@@ -179,8 +180,8 @@ class DirectGeminiApiProvider(
         val url = URL(urlString)
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 30_000
-            readTimeout = 45_000
+            connectTimeout = 15_000
+            readTimeout = 20_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
@@ -220,7 +221,13 @@ class DirectGeminiApiProvider(
             } ?: ""
             Log.e(TAG, "Direct Gemini API Error ($responseCode): $errorBody")
             val parsedMsg = try {
-                JSONObject(errorBody).getJSONObject("error").getString("message")
+                val errObj = JSONObject(errorBody).getJSONObject("error")
+                val msg = errObj.getString("message")
+                if (msg.contains("experiencing high demand", ignoreCase = true) || msg.contains("UNAVAILABLE", ignoreCase = true)) {
+                    "The AI service is experiencing high demand. Please retry in a few moments."
+                } else {
+                    msg
+                }
             } catch (_: Exception) {
                 "HTTP $responseCode: $errorBody"
             }

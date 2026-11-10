@@ -1,9 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Mindful Diet</string>
-    <string name="nav_home">Home</string>
-    <string name="nav_meals">Meals</string>
-    <string name="nav_ai_studio">AI Studio</string>
-    <string name="nav_progress">Progress</string>
-    <string name="nav_profile">Profile</string>
 </resources>

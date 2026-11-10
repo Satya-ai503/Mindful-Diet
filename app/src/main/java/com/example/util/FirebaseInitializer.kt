@@ -66,6 +66,7 @@ object FirebaseInitializer {
         }
     }
 
+    @android.annotation.SuppressLint("DiscouragedApi")
     private fun getNamedString(context: Context, name: String, fallback: String): String {
         return try {
             val resId = context.resources.getIdentifier(name, "string", context.packageName)

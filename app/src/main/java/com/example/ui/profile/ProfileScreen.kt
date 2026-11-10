@@ -80,6 +80,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.domain.NutritionCalculator
+import com.example.ui.AppDestination
 import com.example.ui.MainViewModel
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -91,6 +93,8 @@ fun ProfileScreen(viewModel: MainViewModel) {
     var showMethodologyDialog by remember { mutableStateOf(false) }
     var showAllergiesDialog by remember { mutableStateOf(false) }
     var showPantryDialog by remember { mutableStateOf(false) }
+    var showDietGoalsDialog by remember { mutableStateOf(false) }
+    var showBodyTargetsDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var showConsentDialog by remember { mutableStateOf(false) }
@@ -350,7 +354,35 @@ fun ProfileScreen(viewModel: MainViewModel) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Dietary & Culinary Settings", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                Text("Dietary & Wellness Settings", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = { showDietGoalsDialog = true },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("btn_edit_diet_goals")
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Restaurant, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Dietary Pattern, Cuisines & Goals")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = { showBodyTargetsDialog = true },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("btn_edit_body_targets")
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Accessibility, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Body Metrics & Daily Health Targets")
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(8.dp))
 
                 OutlinedButton(
@@ -390,6 +422,20 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Nutrition Estimation Methodology")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = { viewModel.navigateTo(AppDestination.ONBOARDING) },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("btn_restart_onboarding")
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Run Complete Setup Wizard")
                     }
                 }
             }
@@ -605,6 +651,269 @@ fun ProfileScreen(viewModel: MainViewModel) {
         }
 
         Spacer(modifier = Modifier.height(72.dp))
+    }
+
+    // DIETARY PREFERENCES, REGIONAL CUISINES & GOALS DIALOG
+    if (showDietGoalsDialog) {
+        val dietaryPatterns = listOf("Vegetarian", "Vegan", "Jain", "Eggetarian", "Non-vegetarian")
+        var currentPattern by remember(profile) {
+            mutableStateOf(profile?.dietaryPattern ?: "Vegetarian")
+        }
+
+        val regionalList = listOf(
+            "North Indian", "South Indian", "East Indian", "West Indian",
+            "Punjabi", "Bengali", "Gujarati", "Maharashtrian", "Odia"
+        )
+        var currentRegions by remember(profile) {
+            mutableStateOf(profile?.regionalPreferences?.split(",")?.filter { it.isNotBlank() } ?: listOf("North Indian", "South Indian"))
+        }
+
+        val spiceList = listOf("Mild", "Medium", "Spicy")
+        var currentSpice by remember(profile) {
+            mutableStateOf(profile?.spiceLevel ?: "Medium")
+        }
+
+        val goalsList = listOf(
+            "Balanced eating",
+            "Weight management",
+            "Better meal planning",
+            "Improved dietary variety",
+            "Healthy eating habits"
+        )
+        var currentGoals by remember(profile) {
+            mutableStateOf(profile?.goals?.split(",")?.filter { it.isNotBlank() } ?: listOf("Balanced eating"))
+        }
+
+        AlertDialog(
+            onDismissRequest = { showDietGoalsDialog = false },
+            title = { Text("Dietary Pattern, Cuisines & Goals", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Dietary Pattern:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        dietaryPatterns.forEach { p ->
+                            FilterChip(
+                                selected = currentPattern == p,
+                                onClick = { currentPattern = p },
+                                label = { Text(p) }
+                            )
+                        }
+                    }
+
+                    Text("Regional Cuisines:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        regionalList.forEach { reg ->
+                            val isSel = currentRegions.contains(reg)
+                            FilterChip(
+                                selected = isSel,
+                                onClick = {
+                                    currentRegions = if (isSel) currentRegions - reg else currentRegions + reg
+                                },
+                                label = { Text(reg) }
+                            )
+                        }
+                    }
+
+                    Text("Spice Preference:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        spiceList.forEach { s ->
+                            FilterChip(
+                                selected = currentSpice == s,
+                                onClick = { currentSpice = s },
+                                label = { Text(s) }
+                            )
+                        }
+                    }
+
+                    Text("Wellness Goals:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        goalsList.forEach { g ->
+                            val isSel = currentGoals.contains(g)
+                            FilterChip(
+                                selected = isSel,
+                                onClick = {
+                                    currentGoals = if (isSel) currentGoals - g else currentGoals + g
+                                },
+                                label = { Text(g) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    profile?.let {
+                        viewModel.updateProfile(
+                            it.copy(
+                                dietaryPattern = currentPattern,
+                                regionalPreferences = currentRegions.joinToString(","),
+                                spiceLevel = currentSpice,
+                                goals = currentGoals.joinToString(",")
+                            )
+                        )
+                    }
+                    showDietGoalsDialog = false
+                    viewModel.showMessage("Dietary preferences updated.")
+                }) {
+                    Text("Save Changes")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDietGoalsDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // BODY METRICS & DAILY TARGETS DIALOG
+    if (showBodyTargetsDialog) {
+        var ageInput by remember(profile) { mutableStateOf(profile?.age?.toString() ?: "") }
+        var heightInput by remember(profile) { mutableStateOf(profile?.heightCm?.toString() ?: "") }
+        var weightInput by remember(profile) { mutableStateOf(profile?.weightKg?.toString() ?: "") }
+        val activityLevels = listOf("Sedentary", "Lightly Active", "Moderately Active", "Very Active")
+        var currentActivity by remember(profile) { mutableStateOf(profile?.activityLevel ?: "Lightly Active") }
+        var stepTargetInput by remember(profile) { mutableStateOf(profile?.dailyStepTarget?.toString() ?: "8000") }
+        var waterTargetInput by remember(profile) { mutableStateOf(profile?.dailyWaterTargetMl?.toString() ?: "2500") }
+
+        val ageInt = ageInput.toIntOrNull()
+        val heightF = heightInput.toFloatOrNull()
+        val weightF = weightInput.toFloatOrNull()
+        val calorieEstimation = NutritionCalculator.estimateDailyCalorieNeed(
+            age = ageInt,
+            heightCm = heightF,
+            weightKg = weightF,
+            activityLevel = currentActivity,
+            goals = profile?.goals ?: ""
+        )
+
+        AlertDialog(
+            onDismissRequest = { showBodyTargetsDialog = false },
+            title = { Text("Body Metrics & Daily Health Targets", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Enter body metrics for ICMR calculation:", style = MaterialTheme.typography.bodySmall)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = ageInput,
+                            onValueChange = { ageInput = it },
+                            label = { Text("Age") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = heightInput,
+                            onValueChange = { heightInput = it },
+                            label = { Text("Height (cm)") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                            modifier = Modifier.weight(1.2f)
+                        )
+                        OutlinedTextField(
+                            value = weightInput,
+                            onValueChange = { weightInput = it },
+                            label = { Text("Weight (kg)") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                            modifier = Modifier.weight(1.2f)
+                        )
+                    }
+
+                    Text("Activity Level:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        activityLevels.forEach { lvl ->
+                            FilterChip(
+                                selected = currentActivity == lvl,
+                                onClick = { currentActivity = lvl },
+                                label = { Text(lvl) }
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = stepTargetInput,
+                            onValueChange = { stepTargetInput = it },
+                            label = { Text("Daily Steps") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = waterTargetInput,
+                            onValueChange = { waterTargetInput = it },
+                            label = { Text("Water (ml)") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    if (calorieEstimation.isAvailable) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = "Estimated ICMR Calorie Need: ${calorieEstimation.estimatedCalories} kcal/day",
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontSize = 13.sp
+                                )
+                                Text(
+                                    text = calorieEstimation.methodExplanation,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    profile?.let {
+                        val computedCalories = if (calorieEstimation.isAvailable) calorieEstimation.estimatedCalories else it.targetCalories
+                        viewModel.updateProfile(
+                            it.copy(
+                                age = ageInt,
+                                heightCm = heightF,
+                                weightKg = weightF,
+                                activityLevel = currentActivity,
+                                dailyStepTarget = stepTargetInput.toIntOrNull() ?: 8000,
+                                dailyWaterTargetMl = waterTargetInput.toIntOrNull() ?: 2500,
+                                targetCalories = computedCalories
+                            )
+                        )
+                    }
+                    showBodyTargetsDialog = false
+                    viewModel.showMessage("Body metrics and daily targets updated.")
+                }) {
+                    Text("Save Changes")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBodyTargetsDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     // METHODOLOGY EXPLANATION DIALOG

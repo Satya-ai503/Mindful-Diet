@@ -1,9 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">माइंडफुल डाइट</string>
-    <string name="nav_home">होम</string>
-    <string name="nav_meals">भोजन</string>
-    <string name="nav_ai_studio">एआई स्टूडियो</string>
-    <string name="nav_progress">प्रगति</string>
-    <string name="nav_profile">प्रोफ़ाइल</string>
 </resources>

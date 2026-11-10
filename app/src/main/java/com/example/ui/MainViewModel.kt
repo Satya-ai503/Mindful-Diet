@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
@@ -174,7 +175,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setLanguage(lang: AppLanguage) {
         _currentLanguage.value = lang
-        prefs.edit().putString("selected_language", lang.code).apply()
+        prefs.edit { putString("selected_language", lang.code) }
         // If chat has the default greeting, update to match language
         if (_chatUiState.value.messages.size == 1 && !_chatUiState.value.messages[0].isFromUser) {
             val greeting = if (lang == AppLanguage.HINDI) {
@@ -219,11 +220,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (profile != null) {
                 _activeUserId.value = uid
                 _currentUserProfile.value = profile
-                if (profile.isOnboarded) {
-                    _currentDestination.value = AppDestination.HOME
-                } else {
-                    _currentDestination.value = AppDestination.ONBOARDING
-                }
+                _currentDestination.value = AppDestination.HOME
                 refreshTodayData()
             } else {
                 _currentDestination.value = AppDestination.AUTH
@@ -338,11 +335,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _currentUser.value = res.user
                     val prof = dietRepo.getProfile(res.user.id)
                     _currentUserProfile.value = prof
-                    if (prof != null && prof.isOnboarded) {
-                        _currentDestination.value = AppDestination.HOME
-                    } else {
-                        _currentDestination.value = AppDestination.ONBOARDING
-                    }
+                    // Existing user logging in: navigate directly to Home without onboarding steps
+                    _currentDestination.value = AppDestination.HOME
                     refreshTodayData()
                     onResult(true, "Welcome back, ${res.user.fullName}!")
                 }
@@ -356,6 +350,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun handleGoogleAuthSuccess(uid: String, email: String, name: String) {
         viewModelScope.launch {
             var user = database.userDao().getUserById(uid)
+            val isNewRegistration = (user == null)
             val displayName = name.ifBlank {
                 email.substringBefore("@").replace(".", " ").split(" ").joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
             }
@@ -395,10 +390,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             authRepo.setActiveUserId(uid)
             _activeUserId.value = uid
             _currentUserProfile.value = prof
-            if (prof.isOnboarded) {
-                _currentDestination.value = AppDestination.HOME
-            } else {
+            // Only ask to complete all steps on new registration!
+            if (isNewRegistration) {
                 _currentDestination.value = AppDestination.ONBOARDING
+            } else {
+                _currentDestination.value = AppDestination.HOME
             }
             refreshTodayData()
             showMessage("Signed in as ${user?.fullName ?: displayName}")
