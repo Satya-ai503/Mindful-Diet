@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -52,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -101,6 +103,10 @@ fun HomeScreen(viewModel: MainViewModel) {
 
     val mealTypes = listOf("Breakfast", "Lunch", "Dinner", "Snack")
 
+    LaunchedEffect(Unit) {
+        viewModel.refreshTodayData()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -132,6 +138,21 @@ fun HomeScreen(viewModel: MainViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // Cloud Sync Button
+                IconButton(
+                    onClick = { viewModel.refreshTodayData() },
+                    modifier = Modifier
+                        .size(38.dp)
+                        .testTag("btn_sync_cloud_data")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Sync,
+                        contentDescription = strings.syncCloudData,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
                 // Quick Language Switcher Button
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -194,7 +215,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                         color = MaterialTheme.colorScheme.surface
                     ) {
                         Text(
-                            text = profile?.dietaryPattern ?: "Vegetarian",
+                            text = com.example.ui.i18n.AppLocalizer.localizeDietaryPattern(profile?.dietaryPattern ?: "Vegetarian", strings.language),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -205,7 +226,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                         color = MaterialTheme.colorScheme.surface
                     ) {
                         Text(
-                            text = "${profile?.spiceLevel ?: "Medium"} ${strings.spiceLevel}",
+                            text = "${com.example.ui.i18n.AppLocalizer.localizeSpice(profile?.spiceLevel ?: "Medium", strings.language)} ${strings.spiceLevel}",
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
@@ -329,7 +350,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                         )
                     } else {
                         Text(
-                            text = "${strings.target}: Unset",
+                            text = "${strings.target}: ${strings.targetUnset}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -343,7 +364,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (nutritionSummary.totalCalories != null) "${nutritionSummary.totalCalories.toInt()}" else "Unknown",
+                        text = if (nutritionSummary.totalCalories != null) "${nutritionSummary.totalCalories.toInt()}" else strings.unknown,
                         style = MaterialTheme.typography.displaySmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -585,7 +606,7 @@ fun HomeScreen(viewModel: MainViewModel) {
 
                     if (mealsOfType.isEmpty()) {
                         Text(
-                            text = if (currentLang == AppLanguage.HINDI) "इस श्रेणी में अभी कोई भोजन दर्ज नहीं है।" else "No items logged yet for $mealType.",
+                            text = strings.emptyMealCategory,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp)
@@ -606,7 +627,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                     Text(
-                                        text = "${meal.portionQuantity} ${meal.portionUnit} (${meal.calculatedGrams.toInt()}g) • ${if (meal.calories != null) "${meal.calories.toInt()} kcal" else "Unknown kcal"}",
+                                        text = "${meal.portionQuantity} ${meal.portionUnit} (${meal.calculatedGrams.toInt()}g) • ${if (meal.calories != null) "${meal.calories.toInt()} kcal" else strings.unknown}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -617,7 +638,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                                 ) {
                                     Icon(
                                         Icons.Default.Delete,
-                                        contentDescription = "Delete ${meal.foodName}",
+                                        contentDescription = "${strings.delete} ${meal.foodName}",
                                         tint = MaterialTheme.colorScheme.outline,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -636,15 +657,15 @@ fun HomeScreen(viewModel: MainViewModel) {
     if (showEditStepsDialog) {
         AlertDialog(
             onDismissRequest = { showEditStepsDialog = false },
-            title = { Text("Log Daily Steps") },
+            title = { Text(strings.logDailySteps) },
             text = {
                 Column {
-                    Text("Enter steps verified from your pedometer or fitness tracker:")
+                    Text(strings.enterStepsPrompt)
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = stepsInput,
                         onValueChange = { stepsInput = it.filter { char -> char.isDigit() } },
-                        label = { Text("Step Count") },
+                        label = { Text(strings.stepCountLabel) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("input_edit_steps")
                     )
@@ -659,12 +680,12 @@ fun HomeScreen(viewModel: MainViewModel) {
                     },
                     modifier = Modifier.testTag("btn_save_steps")
                 ) {
-                    Text("Save")
+                    Text(strings.save)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showEditStepsDialog = false }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )

@@ -152,4 +152,32 @@ object NutritionCalculator {
             isAvailable = true
         )
     }
+
+    /**
+     * Converts height in feet and inches into centimeters.
+     * Returns null if neither feet nor inches has been entered.
+     */
+    fun feetInchesToCm(feetStr: String, inchesStr: String): Float? {
+        val f = feetStr.trim().toIntOrNull()
+        val i = inchesStr.trim().toFloatOrNull()
+        if (f == null && i == null) return null
+        val totalInches = (f ?: 0) * 12f + (i ?: 0f)
+        if (totalInches <= 0f) return null
+        return (totalInches * 2.54f * 10f).roundToInt() / 10f
+    }
+
+    /**
+     * Converts height in centimeters into a pair of feet and inches (e.g. "5" to "11").
+     */
+    fun cmToFeetInches(cm: Float?): Pair<String, String> {
+        if (cm == null || cm <= 0f) return "" to ""
+        val totalInches = cm / 2.54f
+        var feet = (totalInches / 12f).toInt()
+        var inches = (totalInches % 12f).roundToInt()
+        if (inches >= 12) {
+            feet += 1
+            inches = 0
+        }
+        return feet.toString() to inches.toString()
+    }
 }

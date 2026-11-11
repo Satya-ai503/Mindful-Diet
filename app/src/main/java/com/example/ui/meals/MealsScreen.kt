@@ -63,6 +63,7 @@ import com.example.domain.FoodFitAssessment
 import com.example.domain.RecipeEvaluation
 import com.example.domain.RecipeRecommendationEngine
 import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.AppLocalizer
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.MainViewModel
 import com.example.ui.components.FoodFitBadge
@@ -168,7 +169,7 @@ fun MealsScreen(viewModel: MainViewModel) {
                     modifier = Modifier.padding(vertical = 4.dp)
                 ) {
                     listOf("All", "North Indian", "South Indian", "Odia", "Bengali", "Gujarati", "Maharashtrian").forEach { reg ->
-                        val displayReg = if (reg == "All") strings.all else reg
+                        val displayReg = if (reg == "All") strings.all else AppLocalizer.localizeRegion(reg, strings.language)
                         FilterChip(
                             selected = selectedRegionFilter == reg,
                             onClick = { selectedRegionFilter = reg },
@@ -237,14 +238,14 @@ fun MealsScreen(viewModel: MainViewModel) {
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "No suitable recipes found based on your current preferences.",
+                                text = if (strings.language == AppLanguage.HINDI) "आपकी वर्तमान प्राथमिकताओं के आधार पर कोई उपयुक्त व्यंजन नहीं मिला।" else "No suitable recipes found based on your current preferences.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Try broadening your regional cuisine or pantry filter.",
+                                text = if (strings.language == AppLanguage.HINDI) "अपने क्षेत्रीय व्यंजन या रसोई फिल्टर का दायरा बदलकर देखें।" else "Try broadening your regional cuisine or pantry filter.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -254,6 +255,15 @@ fun MealsScreen(viewModel: MainViewModel) {
                 } else {
                     filteredRecipes.forEach { eval ->
                         val rec = eval.recipe
+                        val regName = AppLocalizer.localizeRegion(rec.regionalCuisine, strings.language)
+                        val spiceName = AppLocalizer.localizeSpice(rec.spiceLevel, strings.language)
+                        val mtName = when (rec.mealType) {
+                            "Breakfast" -> strings.breakfast
+                            "Lunch" -> strings.lunch
+                            "Dinner" -> strings.dinner
+                            "Snack" -> strings.snack
+                            else -> rec.mealType
+                        }
                         Card(
                             shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -277,7 +287,7 @@ fun MealsScreen(viewModel: MainViewModel) {
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "${rec.regionalCuisine} • ${rec.mealType} • ${rec.spiceLevel} Spice",
+                                            text = "$regName • $mtName • $spiceName",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.SemiBold
@@ -301,7 +311,7 @@ fun MealsScreen(viewModel: MainViewModel) {
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
-                                                text = "${eval.pantryMatchPercent}% pantry",
+                                                text = "${eval.pantryMatchPercent}% ${strings.pantryMatched}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold
                                             )
@@ -324,13 +334,14 @@ fun MealsScreen(viewModel: MainViewModel) {
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = "${rec.prepTimeMinutes + rec.cookTimeMinutes} mins",
+                                            text = "${rec.prepTimeMinutes + rec.cookTimeMinutes} ${strings.mins}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
+                                    val cookwareList = rec.cookware.split(",").map { AppLocalizer.localizeCookware(it.trim(), strings.language) }.joinToString(", ")
                                     Text(
-                                        text = "Cookware: ${rec.cookware}",
+                                        text = "${strings.cookwareLabel}: $cookwareList",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -341,23 +352,23 @@ fun MealsScreen(viewModel: MainViewModel) {
                                 // Macros
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     MacroPill(
-                                        label = "Energy",
-                                        value = if (rec.caloriesPerServing != null) "${rec.caloriesPerServing.toInt()} kcal" else "Unknown",
+                                        label = strings.calories,
+                                        value = if (rec.caloriesPerServing != null) "${rec.caloriesPerServing.toInt()} kcal" else strings.unknown,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     MacroPill(
-                                        label = "Protein",
-                                        value = if (rec.proteinPerServing != null) "${rec.proteinPerServing}g" else "Unknown",
+                                        label = strings.protein,
+                                        value = if (rec.proteinPerServing != null) "${rec.proteinPerServing}g" else strings.unknown,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     MacroPill(
-                                        label = "Carbs",
-                                        value = if (rec.carbsPerServing != null) "${rec.carbsPerServing}g" else "Unknown",
+                                        label = strings.carbs,
+                                        value = if (rec.carbsPerServing != null) "${rec.carbsPerServing}g" else strings.unknown,
                                         color = MindfulTurmeric
                                     )
                                     MacroPill(
-                                        label = "Fat",
-                                        value = if (rec.fatPerServing != null) "${rec.fatPerServing}g" else "Unknown",
+                                        label = strings.fat,
+                                        value = if (rec.fatPerServing != null) "${rec.fatPerServing}g" else strings.unknown,
                                         color = MindfulTerracotta
                                     )
                                 }
@@ -455,12 +466,12 @@ fun MealsScreen(viewModel: MainViewModel) {
                                     style = MaterialTheme.typography.bodyLarge
                                 )
                                 Text(
-                                    text = "${food.regionalNames} • ${food.category}",
+                                    text = "${food.regionalNames} • ${AppLocalizer.localizeCategory(food.category, strings.language)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "1 ${food.defaultUnit} (${food.gramsPerDefaultUnit.toInt()}g) • ${food.caloriesPer100g?.toInt() ?: "Unknown"} kcal/100g",
+                                    text = "1 ${food.defaultUnit} (${food.gramsPerDefaultUnit.toInt()}g) • ${food.caloriesPer100g?.toInt() ?: strings.unknown} kcal/100g",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -490,8 +501,16 @@ fun MealsScreen(viewModel: MainViewModel) {
             title = {
                 Column {
                     Text(text = rec.name, fontWeight = FontWeight.Bold)
+                    val modalReg = AppLocalizer.localizeRegion(rec.regionalCuisine, strings.language)
+                    val modalMt = when (rec.mealType) {
+                        "Breakfast" -> strings.breakfast
+                        "Lunch" -> strings.lunch
+                        "Dinner" -> strings.dinner
+                        "Snack" -> strings.snack
+                        else -> rec.mealType
+                    }
                     Text(
-                        text = "${rec.regionalCuisine} • ${rec.mealType}",
+                        text = "$modalReg • $modalMt",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -509,19 +528,20 @@ fun MealsScreen(viewModel: MainViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text("${strings.prepTimeLabel}: ${rec.prepTimeMinutes}m | ${strings.cookTimeLabel}: ${rec.cookTimeMinutes}m", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                        Text("${strings.spiceLevel}: ${rec.spiceLevel}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                        Text("${strings.spiceLevel}: ${AppLocalizer.localizeSpice(rec.spiceLevel, strings.language)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                     }
-                    Text("${strings.cookwareLabel}: ${rec.cookware}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val detailCookware = rec.cookware.split(",").map { AppLocalizer.localizeCookware(it.trim(), strings.language) }.joinToString(", ")
+                    Text("${strings.cookwareLabel}: $detailCookware", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text("${strings.portion} & ${strings.mindfulNutrition}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                     Text("${strings.portion}: ${rec.servingSize}", style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                        MacroPill(label = strings.calories, value = if (rec.caloriesPerServing != null) "${rec.caloriesPerServing.toInt()} kcal" else "Unknown", color = MaterialTheme.colorScheme.primary)
-                        MacroPill(label = strings.protein, value = if (rec.proteinPerServing != null) "${rec.proteinPerServing}g" else "Unknown", color = MaterialTheme.colorScheme.primary)
-                        MacroPill(label = strings.carbs, value = if (rec.carbsPerServing != null) "${rec.carbsPerServing}g" else "Unknown", color = MindfulTurmeric)
-                        MacroPill(label = strings.fat, value = if (rec.fatPerServing != null) "${rec.fatPerServing}g" else "Unknown", color = MindfulTerracotta)
+                        MacroPill(label = strings.calories, value = if (rec.caloriesPerServing != null) "${rec.caloriesPerServing.toInt()} kcal" else strings.unknown, color = MaterialTheme.colorScheme.primary)
+                        MacroPill(label = strings.protein, value = if (rec.proteinPerServing != null) "${rec.proteinPerServing}g" else strings.unknown, color = MaterialTheme.colorScheme.primary)
+                        MacroPill(label = strings.carbs, value = if (rec.carbsPerServing != null) "${rec.carbsPerServing}g" else strings.unknown, color = MindfulTurmeric)
+                        MacroPill(label = strings.fat, value = if (rec.fatPerServing != null) "${rec.fatPerServing}g" else strings.unknown, color = MindfulTerracotta)
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -624,10 +644,10 @@ fun MealsScreen(viewModel: MainViewModel) {
                     // Nutrition Info
                     Text(if (strings.language == AppLanguage.HINDI) "प्रति 100 ग्राम पोषण (ICMR / IFCT):" else "Nutritional Profile per 100g (IFCT / ICMR):", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                        MacroPill(label = strings.calories, value = if (food.caloriesPer100g != null) "${food.caloriesPer100g.toInt()} kcal" else "Unknown", color = MaterialTheme.colorScheme.primary)
-                        MacroPill(label = strings.protein, value = if (food.proteinPer100g != null) "${food.proteinPer100g}g" else "Unknown", color = MaterialTheme.colorScheme.primary)
-                        MacroPill(label = strings.carbs, value = if (food.carbsPer100g != null) "${food.carbsPer100g}g" else "Unknown", color = MindfulTurmeric)
-                        MacroPill(label = strings.fat, value = if (food.fatPer100g != null) "${food.fatPer100g}g" else "Unknown", color = MindfulTerracotta)
+                        MacroPill(label = strings.calories, value = if (food.caloriesPer100g != null) "${food.caloriesPer100g.toInt()} kcal" else strings.unknown, color = MaterialTheme.colorScheme.primary)
+                        MacroPill(label = strings.protein, value = if (food.proteinPer100g != null) "${food.proteinPer100g}g" else strings.unknown, color = MaterialTheme.colorScheme.primary)
+                        MacroPill(label = strings.carbs, value = if (food.carbsPer100g != null) "${food.carbsPer100g}g" else strings.unknown, color = MindfulTurmeric)
+                        MacroPill(label = strings.fat, value = if (food.fatPer100g != null) "${food.fatPer100g}g" else strings.unknown, color = MindfulTerracotta)
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))

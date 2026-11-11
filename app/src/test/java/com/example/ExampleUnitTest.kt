@@ -466,5 +466,38 @@ class ExampleUnitTest {
             assertTrue(fb.category.isNotBlank())
         }
     }
+
+    @Test
+    fun testHeightFeetInchesConversion() {
+        // 5 ft 11 in -> 71 in * 2.54 = 180.34 cm -> 180.3 cm
+        val cm1 = NutritionCalculator.feetInchesToCm("5", "11")
+        assertNotNull(cm1)
+        assertEquals(180.3f, cm1!!, 0.1f)
+
+        // Convert back from cm to ft & in
+        val (ft1, in1) = NutritionCalculator.cmToFeetInches(180.3f)
+        assertEquals("5", ft1)
+        assertEquals("11", in1)
+
+        // 5 ft 0 in -> 60 in * 2.54 = 152.4 cm
+        val cm2 = NutritionCalculator.feetInchesToCm("5", "0")
+        assertNotNull(cm2)
+        assertEquals(152.4f, cm2!!, 0.1f)
+
+        val (ft2, in2) = NutritionCalculator.cmToFeetInches(152.4f)
+        assertEquals("5", ft2)
+        assertEquals("0", in2)
+
+        // 6 ft 2 in -> 74 in * 2.54 = 187.96 -> 188.0 cm
+        val cm3 = NutritionCalculator.feetInchesToCm("6", "2")
+        assertNotNull(cm3)
+        assertEquals(188.0f, cm3!!, 0.1f)
+
+        // Empty/null handling
+        assertNull(NutritionCalculator.feetInchesToCm("", ""))
+        assertNull(NutritionCalculator.feetInchesToCm("  ", "  "))
+        assertEquals("" to "", NutritionCalculator.cmToFeetInches(null))
+        assertEquals("" to "", NutritionCalculator.cmToFeetInches(-5f))
+    }
 }
 

@@ -67,16 +67,13 @@ fun ProgressScreen(viewModel: MainViewModel) {
             .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
         Text(
-            text = if (strings.language == AppLanguage.HINDI) "प्रगति एवं रुझान" else "Progress & Trends",
+            text = strings.progressTrendsTitle,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = if (strings.language == AppLanguage.HINDI)
-                "भोजन, जल सेवन और शारीरिक गतिविधि की व्यवस्थित ट्रैकिंग।"
-            else
-                "Deterministic tracking of meals, hydration, and activity over time.",
+            text = strings.progressTrendsSubtitle,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 16.dp)
@@ -126,9 +123,13 @@ fun ProgressScreen(viewModel: MainViewModel) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("7-Day Caloric Intake", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = if (profile?.targetCalories != null) "Target: ${profile?.targetCalories} kcal" else "No fixed target",
+                                text = if (strings.language == AppLanguage.HINDI) "7-दिवसीय कैलोरी सेवन" else "7-Day Caloric Intake",
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = if (profile?.targetCalories != null) "${strings.target}: ${profile?.targetCalories} kcal" else if (strings.language == AppLanguage.HINDI) "कोई निश्चित लक्ष्य नहीं" else "No fixed target",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -150,9 +151,13 @@ fun ProgressScreen(viewModel: MainViewModel) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("7-Day Hydration (ml)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "Target: ${profile?.dailyWaterTargetMl ?: 2500} ml",
+                                text = if (strings.language == AppLanguage.HINDI) "7-दिवसीय जल सेवन (मिली)" else "7-Day Hydration (ml)",
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "${strings.target}: ${profile?.dailyWaterTargetMl ?: 2500} ml",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -174,9 +179,13 @@ fun ProgressScreen(viewModel: MainViewModel) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("7-Day Step Count", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "Target: ${profile?.dailyStepTarget ?: 8000} steps",
+                                text = if (strings.language == AppLanguage.HINDI) "7-दिवसीय कदम गणना" else "7-Day Step Count",
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "${strings.target}: ${profile?.dailyStepTarget ?: 8000} ${strings.steps.lowercase()}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -214,28 +223,31 @@ fun ProgressScreen(viewModel: MainViewModel) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     MacroPill(
                         label = strings.protein,
-                        value = if (nutritionSummary.totalProtein != null) "${nutritionSummary.totalProtein.toInt()}g" else "Unknown",
+                        value = if (nutritionSummary.totalProtein != null) "${nutritionSummary.totalProtein.toInt()}g" else strings.unknown,
                         color = MaterialTheme.colorScheme.primary
                     )
                     MacroPill(
                         label = strings.carbs,
-                        value = if (nutritionSummary.totalCarbs != null) "${nutritionSummary.totalCarbs.toInt()}g" else "Unknown",
+                        value = if (nutritionSummary.totalCarbs != null) "${nutritionSummary.totalCarbs.toInt()}g" else strings.unknown,
                         color = MindfulTurmeric
                     )
                     MacroPill(
                         label = strings.fat,
-                        value = if (nutritionSummary.totalFat != null) "${nutritionSummary.totalFat.toInt()}g" else "Unknown",
+                        value = if (nutritionSummary.totalFat != null) "${nutritionSummary.totalFat.toInt()}g" else strings.unknown,
                         color = MindfulTerracotta
                     )
                     MacroPill(
                         label = strings.fiber,
-                        value = if (nutritionSummary.totalFiber != null) "${nutritionSummary.totalFiber.toInt()}g" else "Unknown",
+                        value = if (nutritionSummary.totalFiber != null) "${nutritionSummary.totalFiber.toInt()}g" else strings.unknown,
                         color = Color(0xFF40916C)
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Indian dietary standards (ICMR-NIN 2024) recommend balanced macronutrient intake from whole grains, legumes, dairy, and traditional seasonal greens.",
+                    text = if (strings.language == AppLanguage.HINDI)
+                        "भारतीय पोषण मानक (ICMR-NIN 2024) साबुत अनाज, दालों, डेयरी और पारंपरिक मौसमी साग-सब्जियों से संतुलित पोषण लेने की सलाह देते हैं।"
+                    else
+                        "Indian dietary standards (ICMR-NIN 2024) recommend balanced macronutrient intake from whole grains, legumes, dairy, and traditional seasonal greens.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -251,15 +263,18 @@ fun ProgressScreen(viewModel: MainViewModel) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Active Wellness Goals", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                Text(strings.activeWellnessGoals, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                 Spacer(modifier = Modifier.height(6.dp))
                 val goals = profile?.goals?.split(",")?.filter { it.isNotBlank() } ?: listOf("Balanced eating")
                 goals.forEach { g ->
-                    Text("• $g", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text("• ${com.example.ui.i18n.AppLocalizer.localizeGoal(g.trim(), strings.language)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Habit note: Tracking consistently across meal times is the foundation of mindful eating. Numerical goals are references, not medical prescriptions.",
+                    text = if (strings.language == AppLanguage.HINDI)
+                        "आदत नोट: भोजन के समय निरंतर रिकॉर्ड रखना सचेत खान-पान का आधार है। संख्यात्मक लक्ष्य संदर्भ के लिए हैं, चिकित्सीय नुस्खे नहीं।"
+                    else
+                        "Habit note: Tracking consistently across meal times is the foundation of mindful eating. Numerical goals are references, not medical prescriptions.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

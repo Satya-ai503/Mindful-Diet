@@ -27,12 +27,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Accessibility
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Kitchen
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -66,6 +69,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -123,6 +127,10 @@ fun ProfileScreen(viewModel: MainViewModel) {
 
     val strings = LocalAppStrings.current
     val currentLang by viewModel.currentLanguage.collectAsState()
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshTodayData()
+    }
 
     Column(
         modifier = Modifier
@@ -192,7 +200,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                                 )
                             }
                             Text(
-                                text = "${profile?.dietaryPattern ?: "Vegetarian"} • ${profile?.spiceLevel ?: "Medium"} ${strings.spiceLevel}",
+                                text = "${com.example.ui.i18n.AppLocalizer.localizeDietaryPattern(profile?.dietaryPattern ?: "Vegetarian", strings.language)} • ${com.example.ui.i18n.AppLocalizer.localizeSpice(profile?.spiceLevel ?: "Medium", strings.language)} ${strings.spiceLevel}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold
@@ -218,9 +226,11 @@ fun ProfileScreen(viewModel: MainViewModel) {
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                Text("Active Goals: ${profile?.goals ?: "Balanced eating"}", style = MaterialTheme.typography.bodyMedium)
-                Text("${strings.regionalCuisine}: ${profile?.regionalPreferences ?: "North & South Indian"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Daily Targets: ${profile?.dailyStepTarget ?: 8000} ${strings.steps.lowercase()} • ${profile?.dailyWaterTargetMl ?: 2500} ml ${strings.water.lowercase()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val localizedGoals = profile?.goals?.split(",")?.filter { it.isNotBlank() }?.map { com.example.ui.i18n.AppLocalizer.localizeGoal(it.trim(), strings.language) } ?: listOf(com.example.ui.i18n.AppLocalizer.localizeGoal("Balanced eating", strings.language))
+                val localizedRegions = profile?.regionalPreferences?.split(",")?.filter { it.isNotBlank() }?.map { com.example.ui.i18n.AppLocalizer.localizeRegion(it.trim(), strings.language) } ?: listOf("North Indian", "South Indian")
+                Text("${strings.activeGoals}: ${localizedGoals.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
+                Text("${strings.regionalCuisine}: ${localizedRegions.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${strings.dailyTargets}: ${profile?.dailyStepTarget ?: 8000} ${strings.steps.lowercase()} • ${profile?.dailyWaterTargetMl ?: 2500} ml ${strings.water.lowercase()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -294,7 +304,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Appearance & Accessibility", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                Text(strings.appearanceAccessibility, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
@@ -306,8 +316,8 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         Icon(Icons.Default.DarkMode, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
-                            Text("Dark Theme", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            Text("Comfortable contrast for low light", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(strings.darkTheme, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(strings.darkThemeSubtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Switch(
@@ -330,8 +340,8 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         Icon(Icons.Default.Accessibility, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
-                            Text("High-Contrast Mode", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            Text("Strict high contrast for readability", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(strings.highContrast, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(strings.highContrastSubtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Switch(
@@ -354,7 +364,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Dietary & Wellness Settings", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                Text(strings.dietaryWellnessSettings, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 OutlinedButton(
@@ -365,7 +375,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Restaurant, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Dietary Pattern, Cuisines & Goals")
+                        Text(strings.dietaryPatternCuisinesGoals)
                     }
                 }
 
@@ -379,7 +389,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Accessibility, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Body Metrics & Daily Health Targets")
+                        Text(strings.bodyMetricsDailyTargets)
                     }
                 }
 
@@ -393,7 +403,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Manage Allergies & Exclusions")
+                        Text(strings.manageAllergiesExclusions)
                     }
                 }
 
@@ -407,7 +417,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Kitchen, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Manage Confirmed Pantry & Cookware")
+                        Text(strings.managePantryCookware)
                     }
                 }
 
@@ -421,7 +431,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Nutrition Estimation Methodology")
+                        Text(strings.nutritionEstimationMethodology)
                     }
                 }
 
@@ -435,7 +445,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Run Complete Setup Wizard")
+                        Text(strings.runCompleteSetupWizard)
                     }
                 }
             }
@@ -558,7 +568,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Consent & Data Ownership Overview")
+                        Text(strings.consentOverview)
                     }
                 }
 
@@ -580,8 +590,6 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         Text(strings.changePassword)
                     }
                 }
-
-
 
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -610,42 +618,6 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(strings.deleteAccount)
                     }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // About Mindful Diet Brand Card with Official Logo
-        Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_mindful_logo),
-                    contentDescription = strings.aboutTitle,
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                )
-                Spacer(modifier = Modifier.width(14.dp))
-                Column {
-                    Text(
-                        text = strings.appName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = strings.aboutDescription,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         }
@@ -686,24 +658,24 @@ fun ProfileScreen(viewModel: MainViewModel) {
 
         AlertDialog(
             onDismissRequest = { showDietGoalsDialog = false },
-            title = { Text("Dietary Pattern, Cuisines & Goals", fontWeight = FontWeight.Bold) },
+            title = { Text(strings.dietaryPatternCuisinesGoals, fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Dietary Pattern:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Text("${strings.dietaryPattern}:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         dietaryPatterns.forEach { p ->
                             FilterChip(
                                 selected = currentPattern == p,
                                 onClick = { currentPattern = p },
-                                label = { Text(p) }
+                                label = { Text(com.example.ui.i18n.AppLocalizer.localizeDietaryPattern(p, strings.language)) }
                             )
                         }
                     }
 
-                    Text("Regional Cuisines:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Text("${strings.regionalCuisine}:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         regionalList.forEach { reg ->
                             val isSel = currentRegions.contains(reg)
@@ -712,23 +684,23 @@ fun ProfileScreen(viewModel: MainViewModel) {
                                 onClick = {
                                     currentRegions = if (isSel) currentRegions - reg else currentRegions + reg
                                 },
-                                label = { Text(reg) }
+                                label = { Text(com.example.ui.i18n.AppLocalizer.localizeRegion(reg, strings.language)) }
                             )
                         }
                     }
 
-                    Text("Spice Preference:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Text("${strings.spiceLevel}:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         spiceList.forEach { s ->
                             FilterChip(
                                 selected = currentSpice == s,
                                 onClick = { currentSpice = s },
-                                label = { Text(s) }
+                                label = { Text(com.example.ui.i18n.AppLocalizer.localizeSpice(s, strings.language)) }
                             )
                         }
                     }
 
-                    Text("Wellness Goals:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Text("${strings.activeGoals}:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         goalsList.forEach { g ->
                             val isSel = currentGoals.contains(g)
@@ -737,7 +709,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                                 onClick = {
                                     currentGoals = if (isSel) currentGoals - g else currentGoals + g
                                 },
-                                label = { Text(g) }
+                                label = { Text(com.example.ui.i18n.AppLocalizer.localizeGoal(g, strings.language)) }
                             )
                         }
                     }
@@ -756,14 +728,14 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         )
                     }
                     showDietGoalsDialog = false
-                    viewModel.showMessage("Dietary preferences updated.")
+                    viewModel.showMessage(if (strings.language == AppLanguage.HINDI) "आहार प्राथमिकताएं अपडेट हो गईं।" else "Dietary preferences updated.")
                 }) {
-                    Text("Save Changes")
+                    Text(strings.saveChanges)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDietGoalsDialog = false }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -771,8 +743,10 @@ fun ProfileScreen(viewModel: MainViewModel) {
 
     // BODY METRICS & DAILY TARGETS DIALOG
     if (showBodyTargetsDialog) {
+        val initialFtIn = remember(profile) { NutritionCalculator.cmToFeetInches(profile?.heightCm) }
         var ageInput by remember(profile) { mutableStateOf(profile?.age?.toString() ?: "") }
-        var heightInput by remember(profile) { mutableStateOf(profile?.heightCm?.toString() ?: "") }
+        var heightFeetInput by remember(profile) { mutableStateOf(initialFtIn.first) }
+        var heightInchesInput by remember(profile) { mutableStateOf(initialFtIn.second) }
         var weightInput by remember(profile) { mutableStateOf(profile?.weightKg?.toString() ?: "") }
         val activityLevels = listOf("Sedentary", "Lightly Active", "Moderately Active", "Very Active")
         var currentActivity by remember(profile) { mutableStateOf(profile?.activityLevel ?: "Lightly Active") }
@@ -780,7 +754,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
         var waterTargetInput by remember(profile) { mutableStateOf(profile?.dailyWaterTargetMl?.toString() ?: "2500") }
 
         val ageInt = ageInput.toIntOrNull()
-        val heightF = heightInput.toFloatOrNull()
+        val heightF = NutritionCalculator.feetInchesToCm(heightFeetInput, heightInchesInput)
         val weightF = weightInput.toFloatOrNull()
         val calorieEstimation = NutritionCalculator.estimateDailyCalorieNeed(
             age = ageInt,
@@ -792,13 +766,13 @@ fun ProfileScreen(viewModel: MainViewModel) {
 
         AlertDialog(
             onDismissRequest = { showBodyTargetsDialog = false },
-            title = { Text("Body Metrics & Daily Health Targets", fontWeight = FontWeight.Bold) },
+            title = { Text(strings.bodyMetricsDailyTargets, fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Enter body metrics for ICMR calculation:", style = MaterialTheme.typography.bodySmall)
+                    Text(strings.bodyMetricsPrompt, style = MaterialTheme.typography.bodySmall)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -806,37 +780,59 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     ) {
                         OutlinedTextField(
                             value = ageInput,
-                            onValueChange = { ageInput = it },
-                            label = { Text("Age") },
+                            onValueChange = { ageInput = it.filter { char -> char.isDigit() } },
+                            label = { Text(strings.ageLabel) },
                             singleLine = true,
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
-                            value = heightInput,
-                            onValueChange = { heightInput = it },
-                            label = { Text("Height (cm)") },
-                            singleLine = true,
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                            modifier = Modifier.weight(1.2f)
-                        )
-                        OutlinedTextField(
                             value = weightInput,
                             onValueChange = { weightInput = it },
-                            label = { Text("Weight (kg)") },
+                            label = { Text(strings.weightKgLabel) },
                             singleLine = true,
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                            modifier = Modifier.weight(1.2f)
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f)
                         )
                     }
 
-                    Text("Activity Level:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = heightFeetInput,
+                            onValueChange = { heightFeetInput = it.filter { char -> char.isDigit() } },
+                            label = { Text(strings.heightFeetLabel) },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                            modifier = Modifier.weight(1f).testTag("input_profile_height_feet")
+                        )
+                        OutlinedTextField(
+                            value = heightInchesInput,
+                            onValueChange = { heightInchesInput = it.filter { char -> char.isDigit() } },
+                            label = { Text(strings.heightInchesLabel) },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                            modifier = Modifier.weight(1f).testTag("input_profile_height_inches")
+                        )
+                    }
+                    if (heightF != null) {
+                        Text(
+                            text = "≈ ${heightF} cm",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
+                    }
+
+                    Text(strings.activityLevelLabel, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         activityLevels.forEach { lvl ->
                             FilterChip(
                                 selected = currentActivity == lvl,
                                 onClick = { currentActivity = lvl },
-                                label = { Text(lvl) }
+                                label = { Text(com.example.ui.i18n.AppLocalizer.localizeActivity(lvl, strings.language)) }
                             )
                         }
                     }
@@ -848,7 +844,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         OutlinedTextField(
                             value = stepTargetInput,
                             onValueChange = { stepTargetInput = it },
-                            label = { Text("Daily Steps") },
+                            label = { Text(strings.dailyStepsLabel) },
                             singleLine = true,
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                             modifier = Modifier.weight(1f)
@@ -856,7 +852,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         OutlinedTextField(
                             value = waterTargetInput,
                             onValueChange = { waterTargetInput = it },
-                            label = { Text("Water (ml)") },
+                            label = { Text(strings.waterMlLabel) },
                             singleLine = true,
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                             modifier = Modifier.weight(1f)
@@ -871,7 +867,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
                                 Text(
-                                    text = "Estimated ICMR Calorie Need: ${calorieEstimation.estimatedCalories} kcal/day",
+                                    text = "${strings.estimatedIcmrNeed}: ${calorieEstimation.estimatedCalories} kcal",
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontSize = 13.sp
@@ -903,14 +899,14 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         )
                     }
                     showBodyTargetsDialog = false
-                    viewModel.showMessage("Body metrics and daily targets updated.")
+                    viewModel.showMessage(if (strings.language == AppLanguage.HINDI) "शारीरिक माप और लक्ष्य अपडेट हो गए।" else "Body metrics and daily targets updated.")
                 }) {
-                    Text("Save Changes")
+                    Text(strings.saveChanges)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showBodyTargetsDialog = false }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -920,30 +916,30 @@ fun ProfileScreen(viewModel: MainViewModel) {
     if (showMethodologyDialog) {
         AlertDialog(
             onDismissRequest = { showMethodologyDialog = false },
-            title = { Text("Nutrition Estimation Methodology", fontWeight = FontWeight.Bold) },
+            title = { Text(strings.nutritionEstimationMethodology, fontWeight = FontWeight.Bold) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        text = "Mindful Diet strictly employs deterministic mathematical formulations and official Indian nutrient tables without predictive AI models:",
+                        text = strings.methodologyIntro,
                         style = MaterialTheme.typography.bodySmall
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text("1. Basal Metabolic Rate (BMR):", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-                    Text("Calculated via the validated Mifflin-St Jeor equation: BMR = 10×Weight(kg) + 6.25×Height(cm) - 5×Age - 78.", style = MaterialTheme.typography.bodySmall)
+                    Text(strings.methodologyBmrTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Text(strings.methodologyBmrDesc, style = MaterialTheme.typography.bodySmall)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("2. Physical Activity Ratios (PAR):", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-                    Text("ICMR-NIN Activity factors (1.2 for Sedentary up to 1.725 for Heavy Activity).", style = MaterialTheme.typography.bodySmall)
+                    Text(strings.methodologyParTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Text(strings.methodologyParDesc, style = MaterialTheme.typography.bodySmall)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("3. Food Composition Data:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-                    Text("Derived from the Indian Food Composition Tables (IFCT) developed by the National Institute of Nutrition (NIN) and Indian Council of Medical Research (ICMR).", style = MaterialTheme.typography.bodySmall)
+                    Text(strings.methodologyDataTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Text(strings.methodologyDataDesc, style = MaterialTheme.typography.bodySmall)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("4. Household Portions:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-                    Text("Authentic Indian household conversions tailored by item density (e.g. 1 Katori dal = 180g, 1 Katori rice = 150g, 1 Phulka = 30g). Missing values are displayed as 'Unknown', never zeroed or fabricated.", style = MaterialTheme.typography.bodySmall)
+                    Text(strings.methodologyPortionTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Text(strings.methodologyPortionDesc, style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
                 Button(onClick = { showMethodologyDialog = false }) {
-                    Text("Understood")
+                    Text(strings.understood)
                 }
             }
         )
@@ -961,13 +957,16 @@ fun ProfileScreen(viewModel: MainViewModel) {
             mutableStateOf(profile?.exclusions?.split(",")?.filter { it.isNotBlank() } ?: emptyList())
         }
 
+        var customDialogType by remember { mutableStateOf<String?>(null) } // "allergen" or "exclusion"
+        var customInputText by remember { mutableStateOf("") }
+
         AlertDialog(
             onDismissRequest = { showAllergiesDialog = false },
-            title = { Text("Allergies & Exclusions") },
+            title = { Text(strings.allergiesExclusions, fontWeight = FontWeight.Bold) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    Text("Declared Allergens:", fontWeight = FontWeight.Bold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(strings.declaredAllergens, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         standardAllergies.forEach { a ->
                             val sel = currentAllergies.contains(a)
                             FilterChip(
@@ -975,15 +974,47 @@ fun ProfileScreen(viewModel: MainViewModel) {
                                 onClick = {
                                     currentAllergies = if (sel) currentAllergies - a else currentAllergies + a
                                 },
-                                label = { Text(a) }
+                                label = { Text(com.example.ui.i18n.AppLocalizer.localizeAllergen(a, strings.language)) }
                             )
                         }
+                        // Custom user-typed allergens
+                        val customAllergies = currentAllergies.filterNot { standardAllergies.contains(it) }
+                        customAllergies.forEach { custom ->
+                            FilterChip(
+                                selected = true,
+                                onClick = { currentAllergies = currentAllergies - custom },
+                                label = { Text(custom) },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Remove $custom",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            )
+                        }
+                        // + Other button
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                customInputText = ""
+                                customDialogType = "allergen"
+                            },
+                            label = { Text("+ ${strings.otherLabel}") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                            ),
+                            modifier = Modifier.testTag("btn_profile_other_allergen")
+                        )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    Text("Ingredient Exclusions:", fontWeight = FontWeight.Bold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(strings.ingredientExclusions, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         standardExclusions.forEach { e ->
                             val sel = currentExclusions.contains(e)
                             FilterChip(
@@ -991,9 +1022,41 @@ fun ProfileScreen(viewModel: MainViewModel) {
                                 onClick = {
                                     currentExclusions = if (sel) currentExclusions - e else currentExclusions + e
                                 },
-                                label = { Text(e) }
+                                label = { Text(com.example.ui.i18n.AppLocalizer.localizeExclusion(e, strings.language)) }
                             )
                         }
+                        // Custom user-typed exclusions
+                        val customExclusions = currentExclusions.filterNot { standardExclusions.contains(it) }
+                        customExclusions.forEach { custom ->
+                            FilterChip(
+                                selected = true,
+                                onClick = { currentExclusions = currentExclusions - custom },
+                                label = { Text(custom) },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Remove $custom",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            )
+                        }
+                        // + Other button
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                customInputText = ""
+                                customDialogType = "exclusion"
+                            },
+                            label = { Text("+ ${strings.otherLabel}") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                            ),
+                            modifier = Modifier.testTag("btn_profile_other_exclusion")
+                        )
                     }
                 }
             },
@@ -1010,15 +1073,79 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     showAllergiesDialog = false
                     viewModel.showMessage("Allergies and exclusions updated.")
                 }) {
-                    Text("Save Changes")
+                    Text(strings.save)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showAllergiesDialog = false }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
+
+        // Sub-dialog for typing custom allergen or exclusion
+        customDialogType?.let { type ->
+            val title = if (type == "allergen") strings.addCustomAllergenTitle else strings.addCustomExclusionTitle
+            AlertDialog(
+                onDismissRequest = {
+                    customInputText = ""
+                    customDialogType = null
+                },
+                title = { Text(title, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column {
+                        Text(
+                            text = strings.separateMultipleWithCommas,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                        OutlinedTextField(
+                            value = customInputText,
+                            onValueChange = { customInputText = it },
+                            label = { Text(strings.addCustomItemHint) },
+                            placeholder = { Text(strings.customItemExample) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_profile_custom_other")
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val items = customInputText.split(",")
+                                .map { it.trim() }
+                                .filter { it.isNotBlank() }
+                                .map { it.replaceFirstChar { c -> c.uppercase() } }
+                            if (items.isNotEmpty()) {
+                                if (type == "allergen") {
+                                    currentAllergies = (currentAllergies + items).distinct()
+                                } else {
+                                    currentExclusions = (currentExclusions + items).distinct()
+                                }
+                            }
+                            customInputText = ""
+                            customDialogType = null
+                        },
+                        modifier = Modifier.testTag("btn_profile_confirm_add_other")
+                    ) {
+                        Text(strings.addBtn)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            customInputText = ""
+                            customDialogType = null
+                        }
+                    ) {
+                        Text(strings.cancelBtn)
+                    }
+                }
+            )
+        }
     }
 
     // PANTRY & COOKWARE DIALOG
@@ -1038,13 +1165,16 @@ fun ProfileScreen(viewModel: MainViewModel) {
             mutableStateOf(profile?.confirmedEquipment?.split(",")?.filter { it.isNotBlank() } ?: emptyList())
         }
 
+        var customPantryDialogType by remember { mutableStateOf<String?>(null) } // "pantry" or "cookware"
+        var customPantryInputText by remember { mutableStateOf("") }
+
         AlertDialog(
             onDismissRequest = { showPantryDialog = false },
-            title = { Text("Confirmed Pantry & Cookware") },
+            title = { Text(strings.pantryCookware, fontWeight = FontWeight.Bold) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    Text("Confirmed Pantry Ingredients:", fontWeight = FontWeight.Bold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(strings.confirmedPantryIngredients, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         suggestedIngredients.forEach { ing ->
                             val sel = currentPantry.contains(ing)
                             FilterChip(
@@ -1052,18 +1182,51 @@ fun ProfileScreen(viewModel: MainViewModel) {
                                 onClick = {
                                     currentPantry = if (sel) currentPantry - ing else currentPantry + ing
                                 },
-                                label = { Text(ing) },
+                                label = { Text(com.example.ui.i18n.AppLocalizer.localizePantry(ing, strings.language)) },
                                 leadingIcon = if (sel) {
                                     { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp)) }
                                 } else null
                             )
                         }
+                        // Custom pantry items
+                        val customPantry = currentPantry.filterNot { suggestedIngredients.contains(it) }
+                        customPantry.forEach { custom ->
+                            FilterChip(
+                                selected = true,
+                                onClick = { currentPantry = currentPantry - custom },
+                                label = { Text(custom) },
+                                leadingIcon = { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Remove $custom",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            )
+                        }
+                        // + Other button
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                customPantryInputText = ""
+                                customPantryDialogType = "pantry"
+                            },
+                            label = { Text("+ ${strings.otherLabel}") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                            ),
+                            modifier = Modifier.testTag("btn_profile_other_pantry")
+                        )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    Text("Confirmed Kitchen Cookware:", fontWeight = FontWeight.Bold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(strings.confirmedKitchenCookware, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         availableCookware.forEach { cw ->
                             val sel = currentEquipment.contains(cw)
                             FilterChip(
@@ -1071,12 +1234,45 @@ fun ProfileScreen(viewModel: MainViewModel) {
                                 onClick = {
                                     currentEquipment = if (sel) currentEquipment - cw else currentEquipment + cw
                                 },
-                                label = { Text(cw) },
+                                label = { Text(com.example.ui.i18n.AppLocalizer.localizeCookware(cw, strings.language)) },
                                 leadingIcon = if (sel) {
                                     { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp)) }
                                 } else null
                             )
                         }
+                        // Custom cookware items
+                        val customCookware = currentEquipment.filterNot { availableCookware.contains(it) }
+                        customCookware.forEach { custom ->
+                            FilterChip(
+                                selected = true,
+                                onClick = { currentEquipment = currentEquipment - custom },
+                                label = { Text(custom) },
+                                leadingIcon = { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Remove $custom",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            )
+                        }
+                        // + Other button
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                customPantryInputText = ""
+                                customPantryDialogType = "cookware"
+                            },
+                            label = { Text("+ ${strings.otherLabel}") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                            ),
+                            modifier = Modifier.testTag("btn_profile_other_cookware")
+                        )
                     }
                 }
             },
@@ -1091,17 +1287,81 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         )
                     }
                     showPantryDialog = false
-                    viewModel.showMessage("Pantry and kitchen cookware updated.")
+                    viewModel.showMessage(if (strings.language == AppLanguage.HINDI) "रसोई सामग्री और बर्तन अपडेट हो गए।" else "Pantry and kitchen cookware updated.")
                 }) {
-                    Text("Save Changes")
+                    Text(strings.save)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showPantryDialog = false }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
+
+        // Sub-dialog for typing custom pantry or cookware item
+        customPantryDialogType?.let { type ->
+            val title = if (type == "pantry") strings.addCustomPantryTitle else strings.addCustomCookwareTitle
+            AlertDialog(
+                onDismissRequest = {
+                    customPantryInputText = ""
+                    customPantryDialogType = null
+                },
+                title = { Text(title, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column {
+                        Text(
+                            text = strings.separateMultipleWithCommas,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                        OutlinedTextField(
+                            value = customPantryInputText,
+                            onValueChange = { customPantryInputText = it },
+                            label = { Text(strings.addCustomItemHint) },
+                            placeholder = { Text(strings.customItemExample) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_profile_custom_pantry_other")
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val items = customPantryInputText.split(",")
+                                .map { it.trim() }
+                                .filter { it.isNotBlank() }
+                                .map { it.replaceFirstChar { c -> c.uppercase() } }
+                            if (items.isNotEmpty()) {
+                                if (type == "pantry") {
+                                    currentPantry = (currentPantry + items).distinct()
+                                } else {
+                                    currentEquipment = (currentEquipment + items).distinct()
+                                }
+                            }
+                            customPantryInputText = ""
+                            customPantryDialogType = null
+                        },
+                        modifier = Modifier.testTag("btn_profile_confirm_add_pantry_other")
+                    ) {
+                        Text(strings.addBtn)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            customPantryInputText = ""
+                            customPantryDialogType = null
+                        }
+                    ) {
+                        Text(strings.cancelBtn)
+                    }
+                }
+            )
+        }
     }
 
     // CHANGE PASSWORD DIALOG
@@ -1109,13 +1369,13 @@ fun ProfileScreen(viewModel: MainViewModel) {
         val uid = viewModel.activeUserId.collectAsState().value
         AlertDialog(
             onDismissRequest = { showChangePasswordDialog = false },
-            title = { Text("Change Password") },
+            title = { Text(strings.changePassword) },
             text = {
                 Column {
                     OutlinedTextField(
                         value = oldPass,
                         onValueChange = { oldPass = it },
-                        label = { Text("Current Password") },
+                        label = { Text(strings.currentPasswordLabel) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("input_current_password")
                     )
@@ -1123,7 +1383,7 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     OutlinedTextField(
                         value = newPass,
                         onValueChange = { newPass = it },
-                        label = { Text("New Password (min 8 chars)") },
+                        label = { Text(strings.newPasswordLabel) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("input_new_password")
                     )
@@ -1144,12 +1404,12 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         }
                     }
                 }) {
-                    Text("Update")
+                    Text(strings.update)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showChangePasswordDialog = false }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -1159,28 +1419,28 @@ fun ProfileScreen(viewModel: MainViewModel) {
     if (showConsentDialog) {
         AlertDialog(
             onDismissRequest = { showConsentDialog = false },
-            title = { Text("Privacy & Data Ownership", fontWeight = FontWeight.Bold) },
+            title = { Text(strings.privacyDataOwnershipTitle, fontWeight = FontWeight.Bold) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        text = "1. Personal Data Isolation: Your meal logs, water logs, steps, and profile are associated strictly with your user account ID.",
+                        text = strings.privacyDataPoint1,
                         style = MaterialTheme.typography.bodySmall
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "2. No External AI API Sharing: Mindful Diet operates 100% deterministically. Your private food, body, or health habits are NEVER dispatched to external Large Language Models or advertising brokers.",
+                        text = strings.privacyDataPoint2,
                         style = MaterialTheme.typography.bodySmall
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "3. Right to Erasure: You have the unconditional right to erase all your logs, profile, and account data instantly at any time.",
+                        text = strings.privacyDataPoint3,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
             },
             confirmButton = {
                 Button(onClick = { showConsentDialog = false }) {
-                    Text("Close")
+                    Text(strings.close)
                 }
             }
         )
@@ -1190,9 +1450,9 @@ fun ProfileScreen(viewModel: MainViewModel) {
     if (showDeleteAccountDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteAccountDialog = false },
-            title = { Text("Permanently Delete Account?") },
+            title = { Text(strings.deleteAccountPrompt) },
             text = {
-                Text("This action is irreversible. All your meal history, water logs, step logs, and profile records will be permanently erased immediately.")
+                Text(strings.deleteAccountWarning)
             },
             confirmButton = {
                 Button(
@@ -1203,12 +1463,12 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier.testTag("btn_confirm_delete_account")
                 ) {
-                    Text("Yes, Delete Everything")
+                    Text(strings.yesDeleteEverything)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteAccountDialog = false }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -1218,15 +1478,15 @@ fun ProfileScreen(viewModel: MainViewModel) {
     if (showEditNameDialog) {
         AlertDialog(
             onDismissRequest = { showEditNameDialog = false },
-            title = { Text("Edit Display Name", fontWeight = FontWeight.Bold) },
+            title = { Text(strings.editDisplayNameTitle, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
-                    Text("Enter your name as you would like it to appear on your profile:", style = MaterialTheme.typography.bodyMedium)
+                    Text(strings.editDisplayNamePrompt, style = MaterialTheme.typography.bodyMedium)
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = editNameInput,
                         onValueChange = { editNameInput = it },
-                        label = { Text("Full Name") },
+                        label = { Text(strings.fullNameLabel) },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth().testTag("input_edit_name")
@@ -1243,12 +1503,12 @@ fun ProfileScreen(viewModel: MainViewModel) {
                     },
                     modifier = Modifier.testTag("btn_save_name")
                 ) {
-                    Text("Save")
+                    Text(strings.save)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showEditNameDialog = false }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )

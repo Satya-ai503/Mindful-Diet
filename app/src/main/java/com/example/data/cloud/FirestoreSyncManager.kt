@@ -3,6 +3,7 @@ package com.example.data.cloud
 import android.content.Context
 import android.util.Log
 import com.example.R
+import com.example.data.local.AppDatabase
 import com.example.data.local.entity.ActivityLogEntity
 import com.example.data.local.entity.FeedbackEntity
 import com.example.data.local.entity.MealLogEntity
@@ -204,6 +205,242 @@ class FirestoreSyncManager(private val context: Context) {
         } catch (e: Exception) {
             Log.w("FirestoreSync", "Failed to fetch cloud feedbacks: ${e.message}")
             emptyList()
+        }
+    }
+
+    suspend fun fetchUserProfile(userId: String): UserProfileEntity? {
+        return try {
+            val doc = db.collection("userProfiles").document(userId).get().await()
+            if (doc.exists()) {
+                UserProfileEntity(
+                    userId = userId,
+                    goals = doc.getString("goals") ?: "Balanced eating,Healthy eating habits",
+                    dietaryPattern = doc.getString("dietaryPattern") ?: "Vegetarian",
+                    regionalPreferences = doc.getString("regionalPreferences") ?: "North Indian,South Indian",
+                    spiceLevel = doc.getString("spiceLevel") ?: "Medium",
+                    age = doc.getLong("age")?.toInt(),
+                    heightCm = doc.getDouble("heightCm")?.toFloat(),
+                    weightKg = doc.getDouble("weightKg")?.toFloat(),
+                    activityLevel = doc.getString("activityLevel") ?: "Lightly Active",
+                    dailyStepTarget = doc.getLong("stepTarget")?.toInt() ?: 8000,
+                    dailyWaterTargetMl = doc.getLong("waterTarget")?.toInt() ?: 2500,
+                    allergies = doc.getString("allergies") ?: "",
+                    exclusions = doc.getString("exclusions") ?: "",
+                    confirmedPantry = doc.getString("confirmedPantry") ?: "",
+                    confirmedEquipment = doc.getString("confirmedEquipment") ?: "Kadai,Tawa,Pressure Cooker",
+                    targetCalories = doc.getLong("targetCalories")?.toInt(),
+                    isOnboarded = true
+                )
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            Log.w("FirestoreSync", "Failed to fetch cloud user profile for $userId: ${e.message}")
+            null
+        }
+    }
+
+    suspend fun fetchUser(userId: String): UserEntity? {
+        return try {
+            val doc = db.collection("users").document(userId).get().await()
+            if (doc.exists()) {
+                UserEntity(
+                    id = userId,
+                    email = doc.getString("email") ?: "",
+                    fullName = doc.getString("fullName") ?: "Mindful User",
+                    passwordHash = ""
+                )
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            Log.w("FirestoreSync", "Failed to fetch cloud user account for $userId: ${e.message}")
+            null
+        }
+    }
+
+    suspend fun fetchMealLogs(userId: String): List<MealLogEntity> {
+        return try {
+            val snapshot = db.collection("mealLogs")
+                .whereEqualTo("uid", userId)
+                .get()
+                .await()
+            snapshot.documents.mapNotNull { doc ->
+                try {
+                    val rawCal = doc.get("calories")
+                    val caloriesFloat = when (rawCal) {
+                        is Number -> rawCal.toFloat()
+                        else -> null
+                    }
+                    val rawPro = doc.get("protein")
+                    val proFloat = when (rawPro) {
+                        is Number -> rawPro.toFloat()
+                        else -> null
+                    }
+                    val rawCarb = doc.get("carbs")
+                    val carbFloat = when (rawCarb) {
+                        is Number -> rawCarb.toFloat()
+                        else -> null
+                    }
+                    val rawFat = doc.get("fat")
+                    val fatFloat = when (rawFat) {
+                        is Number -> rawFat.toFloat()
+                        else -> null
+                    }
+                    val rawFib = doc.get("fiber")
+                    val fibFloat = when (rawFib) {
+                        is Number -> rawFib.toFloat()
+                        else -> null
+                    }
+
+                    val rawPortion = doc.get("portionQuantity")
+                    val portionFloat = when (rawPortion) {
+                        is Number -> rawPortion.toFloat()
+                        else -> 1f
+                    }
+
+                    val rawGrams = doc.get("calculatedGrams")
+                    val gramsFloat = when (rawGrams) {
+                        is Number -> rawGrams.toFloat()
+                        else -> 100f
+                    }
+
+                    MealLogEntity(
+                        id = doc.getString("logId") ?: doc.id,
+                        userId = userId,
+                        mealType = doc.getString("mealType") ?: "Lunch",
+                        dateString = doc.getString("dateString") ?: "",
+                        foodName = doc.getString("foodName") ?: "",
+                        portionQuantity = portionFloat,
+                        portionUnit = doc.getString("portionUnit") ?: "Katori",
+                        calculatedGrams = gramsFloat,
+                        calories = caloriesFloat,
+                        protein = proFloat,
+                        carbs = carbFloat,
+                        fat = fatFloat,
+                        fiber = fibFloat,
+                        isConfirmed = doc.getBoolean("confirmed") ?: true,
+                        createdAt = doc.getTimestamp("updatedAt")?.toDate()?.time ?: System.currentTimeMillis()
+                    )
+                } catch (e: Exception) {
+                    Log.w("FirestoreSync", "Error parsing meal log doc ${doc.id}: ${e.message}")
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("FirestoreSync", "Failed to fetch cloud meal logs: ${e.message}")
+            emptyList()
+        }
+    }
+
+    suspend fun fetchWaterLogs(userId: String): List<WaterLogEntity> {
+        return try {
+            val snapshot = db.collection("waterLogs")
+                .whereEqualTo("uid", userId)
+                .get()
+                .await()
+            snapshot.documents.mapNotNull { doc ->
+                try {
+                    val rawAmount = doc.get("amount")
+                    val amountInt = when (rawAmount) {
+                        is Number -> rawAmount.toInt()
+                        else -> 250
+                    }
+                    WaterLogEntity(
+                        id = doc.getString("logId") ?: doc.id,
+                        userId = userId,
+                        dateString = doc.getString("dateString") ?: "",
+                        amountMl = amountInt,
+                        createdAt = doc.getTimestamp("createdAt")?.toDate()?.time ?: System.currentTimeMillis()
+                    )
+                } catch (e: Exception) {
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("FirestoreSync", "Failed to fetch cloud water logs: ${e.message}")
+            emptyList()
+        }
+    }
+
+    suspend fun fetchActivityLogs(userId: String): List<ActivityLogEntity> {
+        return try {
+            val snapshot = db.collection("activityLogs")
+                .whereEqualTo("uid", userId)
+                .get()
+                .await()
+            snapshot.documents.mapNotNull { doc ->
+                try {
+                    val rawSteps = doc.get("steps")
+                    val stepsInt = when (rawSteps) {
+                        is Number -> rawSteps.toInt()
+                        else -> 0
+                    }
+                    ActivityLogEntity(
+                        id = doc.getString("logId") ?: doc.id,
+                        userId = userId,
+                        dateString = doc.getString("dateString") ?: "",
+                        steps = stepsInt,
+                        createdAt = doc.getTimestamp("createdAt")?.toDate()?.time ?: System.currentTimeMillis()
+                    )
+                } catch (e: Exception) {
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("FirestoreSync", "Failed to fetch cloud activity logs: ${e.message}")
+            emptyList()
+        }
+    }
+
+    suspend fun pullAllUserDataIntoRoom(userId: String, database: AppDatabase) {
+        try {
+            // 1. Pull user profile
+            val cloudProfile = fetchUserProfile(userId)
+            if (cloudProfile != null) {
+                database.userProfileDao().insertOrUpdateProfile(cloudProfile)
+                Log.d("FirestoreSync", "Restored cloud profile for user $userId (targetCalories: ${cloudProfile.targetCalories})")
+            }
+
+            // 2. Pull user account
+            val cloudUser = fetchUser(userId)
+            if (cloudUser != null) {
+                val existing = database.userDao().getUserById(userId)
+                if (existing == null) {
+                    database.userDao().insertUser(cloudUser)
+                } else if (existing.fullName.isBlank() && cloudUser.fullName.isNotBlank()) {
+                    database.userDao().updateFullName(userId, cloudUser.fullName)
+                }
+            }
+
+            // 3. Pull meal logs
+            val cloudMeals = fetchMealLogs(userId)
+            for (meal in cloudMeals) {
+                database.mealLogDao().insertMealLog(meal)
+            }
+            if (cloudMeals.isNotEmpty()) {
+                Log.d("FirestoreSync", "Restored ${cloudMeals.size} meal logs from cloud for user $userId")
+            }
+
+            // 4. Pull water logs
+            val cloudWater = fetchWaterLogs(userId)
+            for (water in cloudWater) {
+                database.waterLogDao().insertWaterLog(water)
+            }
+            if (cloudWater.isNotEmpty()) {
+                Log.d("FirestoreSync", "Restored ${cloudWater.size} water logs from cloud for user $userId")
+            }
+
+            // 5. Pull activity logs
+            val cloudActivity = fetchActivityLogs(userId)
+            for (act in cloudActivity) {
+                database.activityLogDao().insertOrUpdateActivityLog(act)
+            }
+            if (cloudActivity.isNotEmpty()) {
+                Log.d("FirestoreSync", "Restored ${cloudActivity.size} activity logs from cloud for user $userId")
+            }
+        } catch (e: Exception) {
+            Log.e("FirestoreSync", "Error pulling all user data from cloud: ${e.message}", e)
         }
     }
 }

@@ -160,6 +160,9 @@ class AuthRepository(
                 ?: return AuthResult.Error("Unable to retrieve Firebase user.")
             val userId = firebaseUser.uid
 
+            // Synchronize all user profile, meals, water, and activity data from Cloud Firestore
+            syncManager.pullAllUserDataIntoRoom(userId, database)
+
             var user = database.userDao().getUserById(userId)
             if (user == null) {
                 user = UserEntity(
@@ -169,6 +172,7 @@ class AuthRepository(
                     passwordHash = hashPassword(password)
                 )
                 database.userDao().insertUser(user)
+                syncManager.syncUser(user)
             }
 
             var profile = database.userProfileDao().getProfile(userId)
@@ -189,7 +193,6 @@ class AuthRepository(
                 syncManager.syncUserProfile(profile)
             }
 
-            syncManager.syncUser(user)
             setActiveUserId(userId)
             AuthResult.Success(user)
         } catch (e: FirebaseAuthInvalidUserException) {

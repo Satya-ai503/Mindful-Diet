@@ -214,6 +214,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun checkExistingSession() {
         val uid = authRepo.getActiveUserId()
         if (uid != null) {
+            // Pull data from Cloud Firestore first in case user logged items on mobile phone
+            try {
+                syncManager.pullAllUserDataIntoRoom(uid, database)
+            } catch (e: Exception) {
+                android.util.Log.w("MainViewModel", "Initial cloud sync failed: ${e.message}")
+            }
+
             val user = authRepo.getUser(uid)
             _currentUser.value = user
             val profile = dietRepo.getProfile(uid)
@@ -246,6 +253,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val uid = _activeUserId.value ?: return
         val date = _currentDate.value
         viewModelScope.launch {
+            // 1. Immediately display local data so UI is responsive
             val user = authRepo.getUser(uid)
             _currentUser.value = user
 
@@ -265,6 +273,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _todayActivityLog.value = activity
 
             loadWeeklyTrends()
+
+            // 2. Asynchronously pull updates from Cloud Firestore (to fetch meals/water logged on mobile phone)
+            try {
+                syncManager.pullAllUserDataIntoRoom(uid, database)
+
+                // Refresh state after cloud sync
+                _currentUser.value = authRepo.getUser(uid)
+                _currentUserProfile.value = dietRepo.getProfile(uid)
+                _todayMealLogs.value = database.mealLogDao().getMealLogsForDate(uid, date)
+                _recentMeals.value = database.mealLogDao().getMealLogsForDate(uid, date)
+                _todayWaterLogs.value = database.waterLogDao().getWaterLogsBetweenDates(uid, date, date)
+                _todayActivityLog.value = database.activityLogDao().getActivityLogForDate(uid, date)
+                loadWeeklyTrends()
+            } catch (e: Exception) {
+                android.util.Log.w("MainViewModel", "Background cloud sync failed: ${e.message}")
+            }
         }
     }
 

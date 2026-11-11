@@ -42,6 +42,8 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import android.app.Activity
+import android.content.ContextWrapper
+import android.util.Log
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.platform.LocalContext
@@ -52,13 +54,12 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.util.FirebaseInitializer
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import androidx.compose.runtime.Composable
@@ -368,86 +369,7 @@ fun AuthScreen(viewModel: MainViewModel) {
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Spacer(modifier = Modifier.weight(1f).height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)))
-                        Text(
-                            text = "  ${strings.orDivider.uppercase()}  ",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                        Spacer(modifier = Modifier.weight(1f).height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)))
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    val context = LocalContext.current
-                    val coroutineScope = rememberCoroutineScope()
-                    val credentialManager = remember { CredentialManager.create(context) }
-
-                    OutlinedButton(
-                        onClick = {
-                            isLoading = true
-                            errorMessage = null
-                            val clientId = FirebaseInitializer.getWebClientId(context)
-                            if (clientId.isNullOrEmpty()) {
-                                isLoading = false
-                                errorMessage = "Google Sign-In configuration missing"
-                                return@OutlinedButton
-                            }
-                            val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-                            val request = GetCredentialRequest.Builder().addCredentialOption(signInOption).build()
-                            coroutineScope.launch {
-                                try {
-                                    val result = credentialManager.getCredential(context as Activity, request)
-                                    val credential = result.credential
-                                    if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                                        val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                                        val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
-                                        com.example.util.FirebaseInitializer.ensureInitialized(context)
-                                        val authResult = Firebase.auth.signInWithCredential(authCredential).await()
-                                        val user = authResult.user
-                                        if (user != null) {
-                                            viewModel.handleGoogleAuthSuccess(
-                                                uid = user.uid,
-                                                email = user.email ?: "",
-                                                name = user.displayName ?: ""
-                                            )
-                                        }
-                                    }
-                                } catch (e: GetCredentialCancellationException) {
-                                    // User cancelled
-                                } catch (e: NoCredentialException) {
-                                    errorMessage = "No Google accounts found. Please add a Google account on this device."
-                                } catch (e: Exception) {
-                                    errorMessage = e.localizedMessage ?: "Google Sign-In failed"
-                                } finally {
-                                    isLoading = false
-                                }
-                            }
-                        },
-                        enabled = !isLoading,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("btn_google_signin")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AccountCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(strings.continueWithGoogle, fontWeight = FontWeight.SemiBold)
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -484,7 +406,10 @@ fun AuthScreen(viewModel: MainViewModel) {
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "Deterministic, rule-based nutrition and wellness tailored for Indian households.",
+                text = if (strings.language == AppLanguage.HINDI)
+                    "भारतीय परिवारों के लिए विशेष रूप से तैयार किया गया नियम-आधारित पोषण और कल्याण।"
+                else
+                    "Deterministic, rule-based nutrition and wellness tailored for Indian households.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -500,7 +425,10 @@ fun AuthScreen(viewModel: MainViewModel) {
             text = {
                 Column {
                     Text(
-                        text = "Enter your registered email address to receive password reset instructions.",
+                        text = if (strings.language == AppLanguage.HINDI)
+                            "पासवर्ड रीसेट निर्देश प्राप्त करने के लिए अपना पंजीकृत ईमेल पता दर्ज करें।"
+                        else
+                            "Enter your registered email address to receive password reset instructions.",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.height(12.dp))

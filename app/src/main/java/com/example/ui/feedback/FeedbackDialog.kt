@@ -216,11 +216,7 @@ private fun CommunityFeedbacksView(
     onGoToSubmit: () -> Unit
 ) {
     var selectedCategoryFilter by remember { mutableStateOf("All") }
-    val categories = if (isHindi) {
-        listOf("All", "AI Nutrition", "Recipes & Cooking", "Food Assessment", "Feature Request")
-    } else {
-        listOf("All", "AI Nutrition", "Recipes & Cooking", "Food Assessment", "Feature Request")
-    }
+    val categories = listOf("All", "AI Nutrition", "Recipes & Cooking", "Food Assessment", "Feature Request")
 
     val filteredFeedbacks = remember(feedbacks, selectedCategoryFilter) {
         if (selectedCategoryFilter == "All") {
@@ -239,10 +235,18 @@ private fun CommunityFeedbacksView(
         ) {
             categories.forEach { cat ->
                 val isSelected = selectedCategoryFilter == cat
+                val displayCat = when (cat) {
+                    "All" -> if (isHindi) "सभी" else "All"
+                    "AI Nutrition" -> if (isHindi) "एआई पोषण" else "AI Nutrition"
+                    "Recipes & Cooking" -> if (isHindi) "व्यंजन एवं पाककला" else "Recipes & Cooking"
+                    "Food Assessment" -> if (isHindi) "खाद्य उपयुक्तता" else "Food Assessment"
+                    "Feature Request" -> if (isHindi) "सुझाव / नई सुविधा" else "Feature Request"
+                    else -> cat
+                }
                 FilterChip(
                     selected = isSelected,
                     onClick = { selectedCategoryFilter = cat },
-                    label = { Text(cat, fontSize = 11.sp) },
+                    label = { Text(displayCat, fontSize = 11.sp) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -354,8 +358,17 @@ private fun FeedbackItemCard(
                     shape = RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer
                 ) {
+                    val displayBadgeCat = when (item.category) {
+                        "AI Nutrition" -> if (isHindi) "एआई पोषण" else "AI Nutrition"
+                        "Recipes & Cooking" -> if (isHindi) "व्यंजन एवं पाककला" else "Recipes & Cooking"
+                        "Food Assessment" -> if (isHindi) "खाद्य उपयुक्तता" else "Food Assessment"
+                        "Diet Tracking" -> if (isHindi) "आहार ट्रैकिंग" else "Diet Tracking"
+                        "Feature Request" -> if (isHindi) "सुझाव / नई सुविधा" else "Feature Request"
+                        "Bug Report" -> if (isHindi) "समस्या रिपोर्ट" else "Bug Report"
+                        else -> item.category
+                    }
                     Text(
-                        text = item.category,
+                        text = displayBadgeCat,
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -512,10 +525,19 @@ private fun SubmitFeedbackForm(
             ) {
                 categories.forEach { cat ->
                     val isSelected = selectedCategory == cat
+                    val displayCat = when (cat) {
+                        "AI Nutrition" -> if (isHindi) "एआई पोषण" else "AI Nutrition"
+                        "Recipes & Cooking" -> if (isHindi) "व्यंजन एवं पाककला" else "Recipes & Cooking"
+                        "Food Assessment" -> if (isHindi) "खाद्य उपयुक्तता" else "Food Assessment"
+                        "Diet Tracking" -> if (isHindi) "आहार ट्रैकिंग" else "Diet Tracking"
+                        "Feature Request" -> if (isHindi) "सुझाव / नई सुविधा" else "Feature Request"
+                        "Bug Report" -> if (isHindi) "समस्या रिपोर्ट" else "Bug Report"
+                        else -> cat
+                    }
                     FilterChip(
                         selected = isSelected,
                         onClick = { selectedCategory = cat },
-                        label = { Text(cat, fontSize = 11.sp) },
+                        label = { Text(displayCat, fontSize = 11.sp) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary
@@ -532,7 +554,7 @@ private fun SubmitFeedbackForm(
                 title = it
                 formError = null
             },
-            label = { Text(if (isHindi) "शीर्षक (Title)" else "Title") },
+            label = { Text(if (isHindi) "शीर्षक" else "Title") },
             placeholder = { Text(strings.feedbackTitleHint, fontSize = 12.sp) },
             singleLine = true,
             modifier = Modifier
@@ -548,7 +570,7 @@ private fun SubmitFeedbackForm(
                 comment = it
                 formError = null
             },
-            label = { Text(if (isHindi) "विस्तृत प्रतिक्रिया (Detailed Feedback)" else "Detailed Feedback") },
+            label = { Text(if (isHindi) "विस्तृत प्रतिक्रिया" else "Detailed Feedback") },
             placeholder = { Text(strings.feedbackCommentHint, fontSize = 12.sp) },
             minLines = 4,
             maxLines = 6,

@@ -174,7 +174,7 @@ fun AiStudioScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Text(if (strings.language == AppLanguage.HINDI) "उपयुक्तता" else "Food-Fit", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                Text(strings.tabFoodFit, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                             }
                         },
                         modifier = Modifier.testTag("tab_food_fit")
@@ -192,7 +192,7 @@ fun AiStudioScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Text(if (strings.language == AppLanguage.HINDI) "व्यंजन" else "Recipes", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                Text(strings.tabRecipes, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                             }
                         },
                         modifier = Modifier.testTag("tab_recipe_generator")
@@ -210,7 +210,7 @@ fun AiStudioScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Text(if (strings.language == AppLanguage.HINDI) "शेफ चैट" else "Ask Chef", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                Text(strings.tabChefChat, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                             }
                         },
                         modifier = Modifier.testTag("tab_ask_chef")
@@ -291,16 +291,13 @@ private fun FoodFitAssessmentTab(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = if (strings.language == AppLanguage.HINDI) "बुद्धिमान खाद्य उपयुक्तता विश्लेषण" else "Intelligent Food Assessment",
+                    text = strings.intelligentFoodAssessment,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = if (strings.language == AppLanguage.HINDI)
-                        "कोई भी व्यंजन या इच्छा दर्ज करें। जेमिनी एआई सामग्री का विश्लेषण करेगा और क्लिनिकल इंजन आहार नियमों की पुष्टि करेगा।"
-                    else
-                        "Enter a craving, meal name, or dish. Gemini AI analyzes constituents, and our clinical engine strictly verifies your allergens and diet rules.",
+                    text = strings.intelligentFoodSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -397,12 +394,12 @@ private fun FoodFitAssessmentTab(
                         )
                         Column {
                             Text(
-                                text = "Zero-Trust Deterministic Safety",
+                                text = strings.zeroTrustSafetyTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "AI proposes dishes, but only our deterministic rule engine can approve allergen safety and dietary compliance ($userDiet).",
+                                text = "${strings.zeroTrustSafetyDesc} ($userDiet).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -430,12 +427,12 @@ private fun FoodFitAssessmentTab(
                             modifier = Modifier.size(44.dp)
                         )
                         Text(
-                            text = "Analyzing with Firebase AI Logic...",
+                            text = strings.analyzingAiLogic,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Evaluating ingredients against allergens, dietary rules, and Ayurvedic balance.",
+                            text = "${strings.evaluatingIngredients} ${strings.ayurvedicBalance}.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -463,7 +460,7 @@ private fun FoodFitAssessmentTab(
                         ) {
                             Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                             Text(
-                                text = "Assessment Failed",
+                                text = strings.assessmentFailed,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onErrorContainer
@@ -479,7 +476,7 @@ private fun FoodFitAssessmentTab(
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Retry Assessment")
+                            Text(strings.retryAssessment)
                         }
                     }
                 }
@@ -502,6 +499,7 @@ private fun FoodFitResultCard(
     proposal: AiFoodFitProposal,
     onReset: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val (badgeBg, badgeText, badgeIcon, bannerColor) = when (assessment.verdict) {
         FitVerdict.GOOD_FIT -> Quadruple(
             Color(0xFFE8F5E9),
@@ -584,7 +582,7 @@ private fun FoodFitResultCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "${proposal.intendedCategory} • Ayurvedic affinity: ${proposal.ayurvedicDoshaTendency}",
+                        text = "${proposal.intendedCategory} • ${strings.ayurvedicAffinity}: ${proposal.ayurvedicDoshaTendency}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -593,7 +591,7 @@ private fun FoodFitResultCard(
 
             // Bullet Breakdown
             Text(
-                text = "Clinical Evaluation Breakdown:",
+                text = strings.clinicalEvaluationBreakdown,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -885,7 +883,7 @@ private fun RecipeGeneratorTab(
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Retry Generation")
+                            Text(strings.retryGeneration)
                         }
                     }
                 }
@@ -979,6 +977,7 @@ private fun ValidatedRecipeCard(
                 )
             }
 
+            val cardStrings = LocalAppStrings.current
             // Quick Metrics Row (Time, Servings, Pantry Match)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -986,15 +985,15 @@ private fun ValidatedRecipeCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Icons.Filled.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text("${recipe.prepTimeMinutes + recipe.cookTimeMinutes} mins", style = MaterialTheme.typography.labelSmall)
+                    Text("${recipe.prepTimeMinutes + recipe.cookTimeMinutes} ${cardStrings.mins}", style = MaterialTheme.typography.labelSmall)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Icons.Filled.Restaurant, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text("${recipe.servings} servings", style = MaterialTheme.typography.labelSmall)
+                    Text("${recipe.servings} ${cardStrings.servings}", style = MaterialTheme.typography.labelSmall)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Icons.Filled.Kitchen, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text("${recipe.pantryMatchPercent}% pantry", style = MaterialTheme.typography.labelSmall)
+                    Text("${recipe.pantryMatchPercent}${cardStrings.pantryMatched}", style = MaterialTheme.typography.labelSmall)
                 }
             }
 
@@ -1011,16 +1010,16 @@ private fun ValidatedRecipeCard(
                     horizontalArrangement = Arrangement.SpaceAround
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Calories", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(cardStrings.calories, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            text = recipe.caloriesPerServing?.let { "${it.toInt()} kcal" } ?: "Calculated",
+                            text = recipe.caloriesPerServing?.let { "${it.toInt()} kcal" } ?: cardStrings.unknown,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Protein", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(cardStrings.protein, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             text = recipe.proteinPerServing?.let { "${it}g" } ?: "—",
                             style = MaterialTheme.typography.bodyMedium,
@@ -1028,7 +1027,7 @@ private fun ValidatedRecipeCard(
                         )
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Carbs", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(cardStrings.carbs, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             text = recipe.carbsPerServing?.let { "${it}g" } ?: "—",
                             style = MaterialTheme.typography.bodyMedium,
@@ -1036,7 +1035,7 @@ private fun ValidatedRecipeCard(
                         )
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Fat", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(cardStrings.fat, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             text = recipe.fatPerServing?.let { "${it}g" } ?: "—",
                             style = MaterialTheme.typography.bodyMedium,
@@ -1060,7 +1059,7 @@ private fun ValidatedRecipeCard(
                     ) {
                         Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
                         Text(
-                            text = "Missing pantry items: ${recipe.missingPantryItems.joinToString(", ")}",
+                            text = "${strings.missingPantryItemsLabel} ${recipe.missingPantryItems.joinToString(", ")}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
@@ -1090,7 +1089,7 @@ private fun ValidatedRecipeCard(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "ICMR-Validated Substitutions Diff (${recipe.substitutionDiffs.size}):",
+                                text = "${strings.icmrValidatedSubstitutions} (${recipe.substitutionDiffs.size}):",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer
@@ -1128,7 +1127,7 @@ private fun ValidatedRecipeCard(
                                     color = Color(0xFF2E7D32).copy(alpha = 0.2f)
                                 ) {
                                     Text(
-                                        text = "VERIFIED",
+                                        text = strings.verifiedBadge,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
@@ -1158,7 +1157,7 @@ private fun ValidatedRecipeCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (expanded) "Hide Recipe Details" else "View Ingredients & Instructions",
+                    text = if (expanded) strings.hideRecipeDetails else strings.viewIngredientsInstructions,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
@@ -1174,11 +1173,11 @@ private fun ValidatedRecipeCard(
                 HorizontalDivider()
 
                 // Required Cookware
-                Text("Required Equipment:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text(cardStrings.requiredEquipment, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 Text(recipe.cookware.joinToString(", "), style = MaterialTheme.typography.bodySmall)
 
                 // Ingredients
-                Text("Ingredients:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text(cardStrings.ingredientsLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     recipe.ingredients.forEach { ing ->
                         val qtyStr = if (ing.quantity % 1 == 0f) ing.quantity.toInt().toString() else ing.quantity.toString()
@@ -1187,7 +1186,7 @@ private fun ValidatedRecipeCard(
                 }
 
                 // Instructions
-                Text("Step-by-Step Instructions:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text(cardStrings.stepByStepInstructions, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     recipe.instructions.forEachIndexed { idx, step ->
                         Text("${idx + 1}. $step", style = MaterialTheme.typography.bodySmall)
@@ -1196,7 +1195,7 @@ private fun ValidatedRecipeCard(
 
                 // Substitutions
                 if (recipe.substitutions.isNotEmpty()) {
-                    Text("Suggested Substitutions:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    Text(cardStrings.suggestedSubstitutions, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         recipe.substitutions.forEach { sub ->
                             Text("• $sub", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -1371,7 +1370,7 @@ private fun ConversationalGuidanceTab(
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Text(
-                                    text = if (strings.language == AppLanguage.HINDI) "शेफ विचार कर रहे हैं..." else "Chef is thinking...",
+                                    text = strings.chefThinking,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

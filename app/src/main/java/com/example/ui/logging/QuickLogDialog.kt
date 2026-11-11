@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -73,7 +74,20 @@ fun QuickLogDialog(viewModel: MainViewModel) {
     var mealType by remember { mutableStateOf(preselectedMealType) }
     var selectedFood by remember { mutableStateOf<FoodEntity?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("All") }
+    val categories = listOf("All", "Grain", "Dal/Pulse", "Vegetable/Sabzi", "Dairy", "Breakfast", "Snack", "Other")
     var logModeTab by remember { mutableIntStateOf(0) } // 0 = From Database, 1 = Manual Entry
+
+    val filteredFoods = remember(allFoods, searchQuery, selectedCategory) {
+        allFoods.filter { food ->
+            val matchesCategory = selectedCategory == "All" || food.category.equals(selectedCategory, ignoreCase = true)
+            val matchesSearch = searchQuery.isBlank() ||
+                    food.name.contains(searchQuery, ignoreCase = true) ||
+                    food.regionalNames.contains(searchQuery, ignoreCase = true) ||
+                    food.category.contains(searchQuery, ignoreCase = true)
+            matchesCategory && matchesSearch
+        }
+    }
 
     // Portion inputs
     var portionQuantity by remember { mutableStateOf("1") }
@@ -114,98 +128,166 @@ fun QuickLogDialog(viewModel: MainViewModel) {
             }
         },
         text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                // Meal Type selector
-                Text(strings.selectMealType, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(vertical = 4.dp)
+            if (logModeTab == 0 && selectedFood == null) {
+                // FOOD DATABASE SEARCH & SELECTION
+                // Non-scroll parent column so LazyColumn receives full touch/scroll gestures
+                Column(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    listOf("Breakfast", "Lunch", "Dinner", "Snack").forEach { type ->
-                        val displayType = when (type) {
-                            "Breakfast" -> strings.breakfast
-                            "Lunch" -> strings.lunch
-                            "Dinner" -> strings.dinner
-                            "Snack" -> strings.snack
-                            else -> type
+                    // Meal Type selector
+                    Text(strings.selectMealType, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    ) {
+                        listOf("Breakfast", "Lunch", "Dinner", "Snack").forEach { type ->
+                            val displayType = when (type) {
+                                "Breakfast" -> strings.breakfast
+                                "Lunch" -> strings.lunch
+                                "Dinner" -> strings.dinner
+                                "Snack" -> strings.snack
+                                else -> type
+                            }
+                            FilterChip(
+                                selected = mealType.equals(type, ignoreCase = true),
+                                onClick = { mealType = type },
+                                label = { Text(displayType, fontSize = 12.sp) }
+                            )
                         }
-                        FilterChip(
-                            selected = mealType.equals(type, ignoreCase = true),
-                            onClick = { mealType = type },
-                            label = { Text(displayType, fontSize = 12.sp) }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Mode Tabs
+                    TabRow(
+                        selectedTabIndex = logModeTab,
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.height(38.dp)
+                    ) {
+                        Tab(
+                            selected = logModeTab == 0,
+                            onClick = { logModeTab = 0 },
+                            text = { Text(if (strings.language == AppLanguage.HINDI) "खाद्य डेटाबेस" else "Food Database", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                        )
+                        Tab(
+                            selected = logModeTab == 1,
+                            onClick = { logModeTab = 1 },
+                            text = { Text(if (strings.language == AppLanguage.HINDI) "मैन्युअल प्रविष्टि" else "Manual Custom Entry", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                         )
                     }
-                }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                // Mode Tabs
-                TabRow(
-                    selectedTabIndex = logModeTab,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.height(40.dp)
-                ) {
-                    Tab(
-                        selected = logModeTab == 0,
-                        onClick = { logModeTab = 0 },
-                        text = { Text(if (strings.language == AppLanguage.HINDI) "खाद्य डेटाबेस" else "Food Database", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                    // Search food input with clear button
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text(strings.searchFoodLabel) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        } else null,
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_search_food_log")
                     )
-                    Tab(
-                        selected = logModeTab == 1,
-                        onClick = { logModeTab = 1 },
-                        text = { Text(if (strings.language == AppLanguage.HINDI) "मैन्युअल प्रविष्टि" else "Manual Custom Entry", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-                    )
-                }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
-                if (logModeTab == 0) {
-                    // SEARCH FOOD FROM DATABASE
-                    if (selectedFood == null) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            label = { Text("Search food (Roti, Dal, Sabzi, Idli...)") },
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                            singleLine = true,
+                    // Category Filter Chips
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(vertical = 2.dp)
+                    ) {
+                        categories.forEach { cat ->
+                            val displayCat = if (cat == "Other") strings.otherLabel else com.example.ui.i18n.AppLocalizer.localizeCategory(cat, strings.language)
+                            FilterChip(
+                                selected = selectedCategory == cat,
+                                onClick = {
+                                    if (cat == "Other") {
+                                        logModeTab = 1
+                                    } else {
+                                        selectedCategory = cat
+                                    }
+                                },
+                                label = { Text(displayCat, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    if (filteredFoods.isEmpty()) {
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("input_search_food_log")
+                                .padding(vertical = 12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = if (searchQuery.isBlank()) strings.noItemsFoundCategory else "${strings.noItemsFoundQuery} \"$searchQuery\"",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        customFoodName = searchQuery
+                                        logModeTab = 1
+                                    }
+                                ) {
+                                    Text(strings.addViaManualEntry)
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Showing ${filteredFoods.size} items • Tap to select",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        val filteredFoods = allFoods.filter {
-                            searchQuery.isEmpty() ||
-                                    it.name.contains(searchQuery, ignoreCase = true) ||
-                                    it.regionalNames.contains(searchQuery, ignoreCase = true)
-                        }.take(6)
-
-                        Column(modifier = Modifier.heightIn(max = 180.dp)) {
-                            filteredFoods.forEach { food ->
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 450.dp)
+                                .testTag("list_food_database"),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(filteredFoods, key = { it.foodId }) { food ->
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     color = MaterialTheme.colorScheme.surface,
                                     border = CardDefaults.outlinedCardBorder(),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 2.dp)
                                         .clickable {
                                             selectedFood = food
                                             selectedUnit = food.defaultUnit
                                         }
+                                        .testTag("item_food_${food.foodId}")
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(10.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(food.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                                             Text(
                                                 "${food.category} • 1 ${food.defaultUnit} (${food.gramsPerDefaultUnit.toInt()}g)",
@@ -213,6 +295,7 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
+                                        Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             "${food.caloriesPer100g?.toInt() ?: "Unknown"} kcal/100g",
                                             style = MaterialTheme.typography.labelSmall,
@@ -223,7 +306,62 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                                 }
                             }
                         }
-                    } else {
+                    }
+                }
+            } else {
+                // PORTION CONFIRMATION OR MANUAL CUSTOM ENTRY
+                // Scrollable container for smaller devices and soft keyboards
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    // Meal Type selector
+                    Text(strings.selectMealType, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    ) {
+                        listOf("Breakfast", "Lunch", "Dinner", "Snack").forEach { type ->
+                            val displayType = when (type) {
+                                "Breakfast" -> strings.breakfast
+                                "Lunch" -> strings.lunch
+                                "Dinner" -> strings.dinner
+                                "Snack" -> strings.snack
+                                else -> type
+                            }
+                            FilterChip(
+                                selected = mealType.equals(type, ignoreCase = true),
+                                onClick = { mealType = type },
+                                label = { Text(displayType, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Mode Tabs
+                    TabRow(
+                        selectedTabIndex = logModeTab,
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.height(40.dp)
+                    ) {
+                        Tab(
+                            selected = logModeTab == 0,
+                            onClick = { logModeTab = 0 },
+                            text = { Text(if (strings.language == AppLanguage.HINDI) "खाद्य डेटाबेस" else "Food Database", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                        )
+                        Tab(
+                            selected = logModeTab == 1,
+                            onClick = { logModeTab = 1 },
+                            text = { Text(if (strings.language == AppLanguage.HINDI) "मैन्युअल प्रविष्टि" else "Manual Custom Entry", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    if (logModeTab == 0 && selectedFood != null) {
                         // SELECTED FOOD CARD
                         Card(
                             shape = RoundedCornerShape(12.dp),
@@ -250,7 +388,7 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                                     )
                                 }
                                 TextButton(onClick = { selectedFood = null }) {
-                                    Text("Change")
+                                    Text(strings.changeBtn)
                                 }
                             }
                         }
@@ -258,7 +396,7 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                         Spacer(modifier = Modifier.height(12.dp))
 
                         // PORTION CONTROLS (HOUSEHOLD MEASURES)
-                        Text("Portion Quantity & Measurement Unit", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        Text(strings.portionQuantityMeasurement, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                         Spacer(modifier = Modifier.height(4.dp))
 
                         Row(
@@ -317,109 +455,109 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(
-                                        text = "Estimated Nutrition for ${portionQuantity} ${selectedUnit} (${liveNutrition.calculatedGrams.toInt()}g):",
+                                        text = "${strings.estimatedNutritionFor} ${portionQuantity} ${selectedUnit} (${liveNutrition.calculatedGrams.toInt()}g):",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         MacroPill(
-                                            label = "Calories",
-                                            value = if (liveNutrition.calories != null) "${liveNutrition.calories.toInt()} kcal" else "Unknown",
+                                            label = strings.calories,
+                                            value = if (liveNutrition.calories != null) "${liveNutrition.calories.toInt()} kcal" else strings.unknown,
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         MacroPill(
-                                            label = "Protein",
-                                            value = if (liveNutrition.protein != null) "${liveNutrition.protein}g" else "Unknown",
+                                            label = strings.protein,
+                                            value = if (liveNutrition.protein != null) "${liveNutrition.protein}g" else strings.unknown,
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         MacroPill(
-                                            label = "Carbs",
-                                            value = if (liveNutrition.carbs != null) "${liveNutrition.carbs}g" else "Unknown",
+                                            label = strings.carbs,
+                                            value = if (liveNutrition.carbs != null) "${liveNutrition.carbs}g" else strings.unknown,
                                             color = MindfulTurmeric
                                         )
                                         MacroPill(
-                                            label = "Fat",
-                                            value = if (liveNutrition.fat != null) "${liveNutrition.fat}g" else "Unknown",
+                                            label = strings.fat,
+                                            value = if (liveNutrition.fat != null) "${liveNutrition.fat}g" else strings.unknown,
                                             color = MindfulTerracotta
                                         )
                                     }
                                 }
                             }
                         }
-                    }
-                } else {
-                    // MANUAL CUSTOM ENTRY
-                    OutlinedTextField(
-                        value = customFoodName,
-                        onValueChange = { customFoodName = it },
-                        label = { Text("Meal or Dish Name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("input_custom_food_name")
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    } else {
+                        // MANUAL CUSTOM ENTRY
                         OutlinedTextField(
-                            value = portionQuantity,
-                            onValueChange = { portionQuantity = it },
-                            label = { Text("Qty") },
-                            modifier = Modifier.weight(1f)
+                            value = customFoodName,
+                            onValueChange = { customFoodName = it },
+                            label = { Text(strings.mealOrDishName) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("input_custom_food_name")
                         )
-                        OutlinedTextField(
-                            value = selectedUnit,
-                            onValueChange = { selectedUnit = it },
-                            label = { Text("Unit (Katori, Roti...)") },
-                            modifier = Modifier.weight(1.5f)
-                        )
-                    }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = customCalories,
-                            onValueChange = { customCalories = it },
-                            label = { Text("Calories (kcal)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = customProtein,
-                            onValueChange = { customProtein = it },
-                            label = { Text("Protein (g)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = portionQuantity,
+                                onValueChange = { portionQuantity = it },
+                                label = { Text(strings.qtyLabel) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = selectedUnit,
+                                onValueChange = { selectedUnit = it },
+                                label = { Text(strings.unitLabel) },
+                                modifier = Modifier.weight(1.5f)
+                            )
+                        }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = customCarbs,
-                            onValueChange = { customCarbs = it },
-                            label = { Text("Carbs (g)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = customFat,
-                            onValueChange = { customFat = it },
-                            label = { Text("Fat (g)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.weight(1f)
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = customCalories,
+                                onValueChange = { customCalories = it },
+                                label = { Text(strings.caloriesKcalLabel) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = customProtein,
+                                onValueChange = { customProtein = it },
+                                label = { Text(strings.proteinGLabel) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = customCarbs,
+                                onValueChange = { customCarbs = it },
+                                label = { Text(strings.carbsGLabel) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = customFat,
+                                onValueChange = { customFat = it },
+                                label = { Text(strings.fatGLabel) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }

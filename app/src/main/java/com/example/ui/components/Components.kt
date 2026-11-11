@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.FitVerdict
 import com.example.ui.AppDestination
+import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.FitAdjustAmber
 import com.example.ui.theme.FitAdjustContainer
@@ -206,24 +207,25 @@ fun FoodFitBadge(
     verdict: FitVerdict,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val (bgColor, textColor, icon, label) = when (verdict) {
         FitVerdict.GOOD_FIT -> Quadruple(
             FitGoodContainer,
             FitGoodGreen,
             Icons.Default.CheckCircle,
-            "Good Fit"
+            strings.goodFitBadge
         )
         FitVerdict.COULD_ADJUST -> Quadruple(
             FitAdjustContainer,
             FitAdjustAmber,
             Icons.Default.Tune,
-            "Could Adjust"
+            strings.couldAdjustBadge
         )
         FitVerdict.CHECK_FIRST -> Quadruple(
             FitCheckContainer,
             FitCheckRed,
             Icons.Default.Warning,
-            "Check First"
+            strings.checkFirstBadge
         )
     }
 
@@ -299,12 +301,13 @@ fun SimpleDailyBarChart(
     modifier: Modifier = Modifier,
     unit: String = "kcal"
 ) {
+    val strings = LocalAppStrings.current
     if (data.isEmpty()) {
         Box(
             modifier = modifier,
             contentAlignment = Alignment.Center
         ) {
-            Text("No trend records available yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (strings.language == AppLanguage.HINDI) "अभी कोई रुझान रिकॉर्ड उपलब्ध नहीं है।" else "No trend records available yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         return
     }

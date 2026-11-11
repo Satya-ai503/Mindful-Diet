@@ -26,8 +26,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -60,13 +63,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.NutritionCalculator
 import com.example.ui.MainViewModel
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppStrings
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingScreen(viewModel: MainViewModel) {
+    val strings = LocalAppStrings.current
     val profile by viewModel.currentUserProfile.collectAsState()
 
     var currentStep by remember { mutableIntStateOf(1) } // 1 to 8
+
+    var customInputDialogType by remember { mutableStateOf<CustomInputDialogType?>(null) }
+    var customInputText by remember { mutableStateOf("") }
 
     // Step 1: Goals (up to 3, at least one non-weight related)
     val availableGoals = listOf(
@@ -104,8 +113,10 @@ fun OnboardingScreen(viewModel: MainViewModel) {
     }
 
     // Step 3: Optional Body Information
+    val initialFtIn = remember(profile) { NutritionCalculator.cmToFeetInches(profile?.heightCm) }
     var ageStr by remember(profile) { mutableStateOf(profile?.age?.toString() ?: "") }
-    var heightStr by remember(profile) { mutableStateOf(profile?.heightCm?.toString() ?: "") }
+    var heightFeetStr by remember(profile) { mutableStateOf(initialFtIn.first) }
+    var heightInchesStr by remember(profile) { mutableStateOf(initialFtIn.second) }
     var weightStr by remember(profile) { mutableStateOf(profile?.weightKg?.toString() ?: "") }
 
     // Step 4: Activity & Habits
@@ -155,7 +166,7 @@ fun OnboardingScreen(viewModel: MainViewModel) {
 
     // Step 7 & 8: Nutrition Calculation
     val ageVal = ageStr.toIntOrNull()
-    val heightVal = heightStr.toFloatOrNull()
+    val heightVal = NutritionCalculator.feetInchesToCm(heightFeetStr, heightInchesStr)
     val weightVal = weightStr.toFloatOrNull()
     val calorieCalc = NutritionCalculator.estimateDailyCalorieNeed(
         age = ageVal,
@@ -221,7 +232,7 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Step $currentStep of 8",
+                        text = strings.stepOf.format(currentStep),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
@@ -245,7 +256,7 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                     modifier = Modifier.testTag("btn_onboarding_skip")
                 ) {
                     Text(
-                        text = "Skip",
+                        text = strings.skipBtn,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -264,13 +275,13 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                     1 -> {
                         // STEP 1: WELLNESS GOALS
                         Text(
-                            text = "What are your wellness goals?",
+                            text = strings.step1Title,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "Choose up to 3 goals. At least one non-weight goal is included.",
+                            text = strings.step1Subtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
@@ -317,7 +328,7 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                                     }
                                     Spacer(modifier = Modifier.width(14.dp))
                                     Text(
-                                        text = goal,
+                                        text = com.example.ui.i18n.AppLocalizer.localizeGoal(goal, strings.language),
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                         color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
@@ -330,18 +341,18 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                     2 -> {
                         // STEP 2: DIETARY PREFERENCES
                         Text(
-                            text = "Dietary Pattern & Regional Taste",
+                            text = strings.step2Title,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Select your core dietary pattern, preferred regional cuisines, and spice tolerance.",
+                            text = strings.step2Subtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
                         )
 
-                        Text("Dietary Pattern", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(strings.dietaryPattern, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(vertical = 8.dp)
@@ -350,13 +361,13 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                                 FilterChip(
                                     selected = selectedDietaryPattern == diet,
                                     onClick = { selectedDietaryPattern = diet },
-                                    label = { Text(diet) }
+                                    label = { Text(com.example.ui.i18n.AppLocalizer.localizeDietaryPattern(diet, strings.language)) }
                                 )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text("Regional Indian Cuisines (Multiple)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(strings.regionalCuisine, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(vertical = 8.dp)
@@ -368,13 +379,13 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                                     onClick = {
                                         selectedRegions = if (sel) selectedRegions - region else selectedRegions + region
                                     },
-                                    label = { Text(region) }
+                                    label = { Text(com.example.ui.i18n.AppLocalizer.localizeRegion(region, strings.language)) }
                                 )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text("Spice Level", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(strings.spiceLevel, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(vertical = 8.dp)
@@ -383,7 +394,7 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                                 FilterChip(
                                     selected = selectedSpice == spice,
                                     onClick = { selectedSpice = spice },
-                                    label = { Text(spice) }
+                                    label = { Text(com.example.ui.i18n.AppLocalizer.localizeSpice(spice, strings.language)) }
                                 )
                             }
                         }
@@ -392,12 +403,12 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                     3 -> {
                         // STEP 3: OPTIONAL BODY INFORMATION
                         Text(
-                            text = "Body Information (Optional)",
+                            text = strings.step3Title,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "These fields are optional. Skipping will not block any feature. If provided, we calculate Mifflin-St Jeor nutritional estimates.",
+                            text = strings.step3Subtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
@@ -406,27 +417,57 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                         OutlinedTextField(
                             value = ageStr,
                             onValueChange = { ageStr = it.filter { char -> char.isDigit() } },
-                            label = { Text("Age (Years) - Optional") },
+                            label = { Text(strings.ageLabel) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        OutlinedTextField(
-                            value = heightStr,
-                            onValueChange = { heightStr = it },
-                            label = { Text("Height (cm) - Optional") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = heightFeetStr,
+                                onValueChange = { input ->
+                                    heightFeetStr = input.filter { it.isDigit() }
+                                },
+                                label = { Text(strings.heightFeetOptionalLabel) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("input_height_feet")
+                            )
+
+                            OutlinedTextField(
+                                value = heightInchesStr,
+                                onValueChange = { input ->
+                                    heightInchesStr = input.filter { it.isDigit() }
+                                },
+                                label = { Text(strings.heightInchesOptionalLabel) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("input_height_inches")
+                            )
+                        }
+                        if (heightVal != null) {
+                            Text(
+                                text = "≈ ${heightVal} cm",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                            )
+                        }
                         Spacer(modifier = Modifier.height(12.dp))
 
                         OutlinedTextField(
                             value = weightStr,
                             onValueChange = { weightStr = it },
-                            label = { Text("Weight (kg) - Optional") },
+                            label = { Text(strings.weightKgLabel) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -436,18 +477,18 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                     4 -> {
                         // STEP 4: ACTIVITY & HABITS
                         Text(
-                            text = "Daily Activity & Hydration Targets",
+                            text = strings.step4Title,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Configure your lifestyle activity level and personal wellness targets.",
+                            text = strings.step4Subtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
                         )
 
-                        Text("Activity Level", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(strings.activityLevelLabel, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(vertical = 8.dp)
@@ -456,7 +497,7 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                                 FilterChip(
                                     selected = selectedActivity == act,
                                     onClick = { selectedActivity = act },
-                                    label = { Text(act) }
+                                    label = { Text(com.example.ui.i18n.AppLocalizer.localizeActivity(act, strings.language)) }
                                 )
                             }
                         }
@@ -466,7 +507,7 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                         OutlinedTextField(
                             value = stepTargetStr,
                             onValueChange = { stepTargetStr = it.filter { char -> char.isDigit() } },
-                            label = { Text("Daily Step Target (e.g. 8000)") },
+                            label = { Text(strings.dailyStepsLabel) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -477,7 +518,7 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                         OutlinedTextField(
                             value = waterTargetStr,
                             onValueChange = { waterTargetStr = it.filter { char -> char.isDigit() } },
-                            label = { Text("Daily Water Target in ml (e.g. 2500)") },
+                            label = { Text(strings.waterMlLabel) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -487,20 +528,21 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                     5 -> {
                         // STEP 5: ALLERGIES & RESTRICTIONS
                         Text(
-                            text = "Allergies & Exclusions",
+                            text = strings.step5Title,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Select any allergens or specific ingredients to exclude. Recipes containing declared allergens will be deterministically blocked.",
+                            text = strings.step5Subtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
                         )
 
-                        Text("Food Allergens", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(strings.declaredAllergens, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.padding(vertical = 8.dp)
                         ) {
                             standardAllergies.forEach { allergy ->
@@ -510,15 +552,52 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                                     onClick = {
                                         selectedAllergies = if (sel) selectedAllergies - allergy else selectedAllergies + allergy
                                     },
-                                    label = { Text(allergy) }
+                                    label = { Text(com.example.ui.i18n.AppLocalizer.localizeAllergen(allergy, strings.language)) },
+                                    modifier = Modifier.testTag("chip_allergy_${allergy.lowercase().replace(" ", "_")}")
                                 )
                             }
+                            // Custom user-typed allergens
+                            val customAllergies = selectedAllergies.filterNot { standardAllergies.contains(it) }
+                            customAllergies.forEach { custom ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = {
+                                        selectedAllergies = selectedAllergies - custom
+                                    },
+                                    label = { Text(custom) },
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Remove $custom",
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("chip_custom_allergy_${custom.lowercase().replace(" ", "_")}")
+                                )
+                            }
+                            // Others chip to manually type items
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    customInputText = ""
+                                    customInputDialogType = CustomInputDialogType.ALLERGEN
+                                },
+                                label = { Text("+ ${strings.otherLabel}") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                ),
+                                modifier = Modifier.testTag("btn_other_allergen")
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text("Ingredient Exclusions", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(strings.ingredientExclusions, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.padding(vertical = 8.dp)
                         ) {
                             standardExclusions.forEach { excl ->
@@ -528,29 +607,66 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                                     onClick = {
                                         selectedExclusions = if (sel) selectedExclusions - excl else selectedExclusions + excl
                                     },
-                                    label = { Text(excl) }
+                                    label = { Text(com.example.ui.i18n.AppLocalizer.localizeExclusion(excl, strings.language)) },
+                                    modifier = Modifier.testTag("chip_excl_${excl.lowercase().replace(" ", "_")}")
                                 )
                             }
+                            // Custom user-typed exclusions
+                            val customExclusions = selectedExclusions.filterNot { standardExclusions.contains(it) }
+                            customExclusions.forEach { custom ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = {
+                                        selectedExclusions = selectedExclusions - custom
+                                    },
+                                    label = { Text(custom) },
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Remove $custom",
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("chip_custom_excl_${custom.lowercase().replace(" ", "_")}")
+                                )
+                            }
+                            // Others chip to manually type items
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    customInputText = ""
+                                    customInputDialogType = CustomInputDialogType.EXCLUSION
+                                },
+                                label = { Text("+ ${strings.otherLabel}") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                ),
+                                modifier = Modifier.testTag("btn_other_exclusion")
+                            )
                         }
                     }
 
                     6 -> {
                         // STEP 6: PANTRY & KITCHEN EQUIPMENT
                         Text(
-                            text = "Confirmed Pantry & Cookware",
+                            text = strings.step6Title,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Confirm the ingredients and equipment you currently have. Suggested items remain unconfirmed until you explicitly select them.",
+                            text = strings.step6Subtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
                         )
 
-                        Text("Pantry Staples (Confirm available)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(strings.confirmedPantryIngredients, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.padding(vertical = 8.dp)
                         ) {
                             suggestedIngredients.forEach { ing ->
@@ -560,18 +676,56 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                                     onClick = {
                                         confirmedPantry = if (isConfirmed) confirmedPantry - ing else confirmedPantry + ing
                                     },
-                                    label = { Text(ing) },
+                                    label = { Text(com.example.ui.i18n.AppLocalizer.localizePantry(ing, strings.language)) },
                                     leadingIcon = if (isConfirmed) {
                                         { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                    } else null
+                                    } else null,
+                                    modifier = Modifier.testTag("chip_pantry_${ing.lowercase().replace(" ", "_")}")
                                 )
                             }
+                            // Custom user-typed pantry items
+                            val customPantry = confirmedPantry.filterNot { suggestedIngredients.contains(it) }
+                            customPantry.forEach { custom ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = {
+                                        confirmedPantry = confirmedPantry - custom
+                                    },
+                                    label = { Text(custom) },
+                                    leadingIcon = { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Remove $custom",
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("chip_custom_pantry_${custom.lowercase().replace(" ", "_")}")
+                                )
+                            }
+                            // Others chip to manually type items
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    customInputText = ""
+                                    customInputDialogType = CustomInputDialogType.PANTRY
+                                },
+                                label = { Text("+ ${strings.otherLabel}") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                ),
+                                modifier = Modifier.testTag("btn_other_pantry")
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text("Kitchen Cookware Available", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(strings.confirmedKitchenCookware, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.padding(vertical = 8.dp)
                         ) {
                             availableCookware.forEach { cook ->
@@ -581,24 +735,61 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                                     onClick = {
                                         confirmedEquipment = if (isConfirmed) confirmedEquipment - cook else confirmedEquipment + cook
                                     },
-                                    label = { Text(cook) },
+                                    label = { Text(com.example.ui.i18n.AppLocalizer.localizeCookware(cook, strings.language)) },
                                     leadingIcon = if (isConfirmed) {
                                         { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                    } else null
+                                    } else null,
+                                    modifier = Modifier.testTag("chip_cookware_${cook.lowercase().replace(" ", "_")}")
                                 )
                             }
+                            // Custom user-typed cookware
+                            val customCookware = confirmedEquipment.filterNot { availableCookware.contains(it) }
+                            customCookware.forEach { custom ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = {
+                                        confirmedEquipment = confirmedEquipment - custom
+                                    },
+                                    label = { Text(custom) },
+                                    leadingIcon = { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Remove $custom",
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("chip_custom_cookware_${custom.lowercase().replace(" ", "_")}")
+                                )
+                            }
+                            // Others chip to manually type items
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    customInputText = ""
+                                    customInputDialogType = CustomInputDialogType.COOKWARE
+                                },
+                                label = { Text("+ ${strings.otherLabel}") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                ),
+                                modifier = Modifier.testTag("btn_other_cookware")
+                            )
                         }
                     }
 
                     7 -> {
                         // STEP 7: NUTRITION ESTIMATE REVIEW
                         Text(
-                            text = "Nutrition Estimate Review",
+                            text = strings.step7Title,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Review mathematical energy estimates based on physiological formulas and ICMR guidelines.",
+                            text = strings.step7Subtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
@@ -612,7 +803,7 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                             Column(modifier = Modifier.padding(16.dp)) {
                                 if (calorieCalc.isAvailable) {
                                     Text(
-                                        text = "Estimated Daily Energy Need",
+                                        text = strings.estimatedIcmrNeed,
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -643,14 +834,17 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "Personalized estimate unavailable.",
+                                            text = if (strings.language == AppLanguage.HINDI) "निजीकृत अनुमान उपलब्ध नहीं है।" else "Personalized estimate unavailable.",
                                             fontWeight = FontWeight.Bold,
                                             style = MaterialTheme.typography.titleMedium
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text(
-                                        text = "Because optional age, height, or weight were skipped, the app will operate in intuitive mindful tracking mode without forced numerical calorie counts.",
+                                        text = if (strings.language == AppLanguage.HINDI)
+                                            "वैकल्पिक आयु, ऊंचाई या वजन छोड़े जाने के कारण, ऐप बिना किसी बाध्यकारी संख्या के सचेत ट्रैकिंग मोड में काम करेगा।"
+                                        else
+                                            "Because optional age, height, or weight were skipped, the app will operate in intuitive mindful tracking mode without forced numerical calorie counts.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -662,12 +856,12 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                     8 -> {
                         // STEP 8: GOAL CONFIRMATION
                         Text(
-                            text = "Goal Confirmation",
+                            text = strings.step8Title,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Confirm your settings to begin your mindful nutrition journey.",
+                            text = strings.step8Subtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
@@ -680,19 +874,19 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
-                                Text("Dietary Pattern: $selectedDietaryPattern", fontWeight = FontWeight.Bold)
-                                Text("Spice Preference: $selectedSpice", style = MaterialTheme.typography.bodyMedium)
-                                Text("Goals: ${selectedGoals.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
-                                Text("Regional Cuisines: ${selectedRegions.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
+                                Text("${strings.dietaryPattern}: ${com.example.ui.i18n.AppLocalizer.localizeDietaryPattern(selectedDietaryPattern, strings.language)}", fontWeight = FontWeight.Bold)
+                                Text("${strings.spiceLevel}: ${com.example.ui.i18n.AppLocalizer.localizeSpice(selectedSpice, strings.language)}", style = MaterialTheme.typography.bodyMedium)
+                                Text("${strings.activeGoals}: ${selectedGoals.map { com.example.ui.i18n.AppLocalizer.localizeGoal(it, strings.language) }.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
+                                Text("${strings.regionalCuisine}: ${selectedRegions.map { com.example.ui.i18n.AppLocalizer.localizeRegion(it, strings.language) }.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
                                 if (selectedAllergies.isNotEmpty()) {
-                                    Text("Declared Allergies: ${selectedAllergies.joinToString(", ")}", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                                    Text("${strings.allergiesExclusions}: ${selectedAllergies.map { com.example.ui.i18n.AppLocalizer.localizeAllergen(it, strings.language) }.joinToString(", ")}", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
                                 }
-                                Text("Daily Step Target: $stepTargetStr steps", style = MaterialTheme.typography.bodyMedium)
-                                Text("Daily Water Target: $waterTargetStr ml", style = MaterialTheme.typography.bodyMedium)
+                                Text("${strings.dailyStepsLabel}: $stepTargetStr ${strings.steps.lowercase()}", style = MaterialTheme.typography.bodyMedium)
+                                Text("${strings.waterMlLabel}: $waterTargetStr ml", style = MaterialTheme.typography.bodyMedium)
                                 if (calorieCalc.isAvailable && calorieCalc.estimatedCalories != null) {
-                                    Text("Target Calorie: ${calorieCalc.estimatedCalories} kcal/day", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                    Text("${strings.target} ${strings.calories}: ${calorieCalc.estimatedCalories} kcal/day", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                 } else {
-                                    Text("Calorie Target: None (Intuitive tracking)", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${strings.target} ${strings.calories}: ${strings.targetUnset}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -715,7 +909,7 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                                 currentStep++
                             }
                         ) {
-                            Text("Skip Optional Info")
+                            Text(strings.skipOptional)
                         }
                     } else {
                         Spacer(modifier = Modifier.width(8.dp))
@@ -730,7 +924,7 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                         modifier = Modifier.testTag("btn_onboarding_next")
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Continue", fontWeight = FontWeight.Bold)
+                            Text(strings.continueBtn, fontWeight = FontWeight.Bold)
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
@@ -747,10 +941,101 @@ fun OnboardingScreen(viewModel: MainViewModel) {
                             .height(50.dp)
                             .testTag("btn_onboarding_finish")
                     ) {
-                        Text("Confirm & Start Mindful Diet", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(strings.confirmStartDiet, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     }
                 }
             }
         }
     }
+
+    // Modal dialog for entering custom food/pantry/cookware items manually
+    customInputDialogType?.let { dialogType ->
+        val dialogTitle = when (dialogType) {
+            CustomInputDialogType.ALLERGEN -> strings.addCustomAllergenTitle
+            CustomInputDialogType.EXCLUSION -> strings.addCustomExclusionTitle
+            CustomInputDialogType.PANTRY -> strings.addCustomPantryTitle
+            CustomInputDialogType.COOKWARE -> strings.addCustomCookwareTitle
+        }
+
+        AlertDialog(
+            onDismissRequest = {
+                customInputText = ""
+                customInputDialogType = null
+            },
+            title = {
+                Text(text = dialogTitle, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column {
+                    Text(
+                        text = strings.separateMultipleWithCommas,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    OutlinedTextField(
+                        value = customInputText,
+                        onValueChange = { customInputText = it },
+                        label = { Text(strings.addCustomItemHint) },
+                        placeholder = { Text(strings.customItemExample) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_custom_other")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val items = customInputText.split(",")
+                            .map { it.trim() }
+                            .filter { it.isNotBlank() }
+                            .map { it.replaceFirstChar { char -> char.uppercase() } }
+
+                        if (items.isNotEmpty()) {
+                            when (dialogType) {
+                                CustomInputDialogType.ALLERGEN -> {
+                                    selectedAllergies = (selectedAllergies + items).distinct()
+                                }
+                                CustomInputDialogType.EXCLUSION -> {
+                                    selectedExclusions = (selectedExclusions + items).distinct()
+                                }
+                                CustomInputDialogType.PANTRY -> {
+                                    confirmedPantry = (confirmedPantry + items).distinct()
+                                }
+                                CustomInputDialogType.COOKWARE -> {
+                                    confirmedEquipment = (confirmedEquipment + items).distinct()
+                                }
+                            }
+                        }
+                        customInputText = ""
+                        customInputDialogType = null
+                    },
+                    modifier = Modifier.testTag("btn_confirm_add_other")
+                ) {
+                    Text(strings.addBtn)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        customInputText = ""
+                        customInputDialogType = null
+                    },
+                    modifier = Modifier.testTag("btn_cancel_add_other")
+                ) {
+                    Text(strings.cancelBtn)
+                }
+            }
+        )
+    }
 }
+
+enum class CustomInputDialogType {
+    ALLERGEN,
+    EXCLUSION,
+    PANTRY,
+    COOKWARE
+}
+
