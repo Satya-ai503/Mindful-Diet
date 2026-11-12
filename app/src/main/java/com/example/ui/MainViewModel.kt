@@ -66,6 +66,14 @@ data class AiChatUiState(
     val errorMessage: String? = null
 )
 
+data class OmniVoiceUiState(
+    val activeRecipe: ValidatedRecipe? = null,
+    val messages: List<ChatMessage> = emptyList(),
+    val isThinking: Boolean = false,
+    val lastSpokenResponse: String? = null,
+    val errorMessage: String? = null
+)
+
 enum class AppDestination {
     AUTH,
     ONBOARDING,
@@ -788,6 +796,112 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearChatSession() {
         _chatUiState.value = AiChatUiState()
+    }
+
+    // OMNI VOICE ASSISTANT FOR RECIPE DETAILS
+    val voiceAssistantManager = com.example.domain.ai.VoiceAssistantManager(application)
+
+    private val _omniVoiceState = MutableStateFlow(OmniVoiceUiState())
+    val omniVoiceState: StateFlow<OmniVoiceUiState> = _omniVoiceState.asStateFlow()
+
+    fun openOmniVoiceForRecipe(recipe: ValidatedRecipe) {
+        val lang = _currentLanguage.value
+        val strings = if (lang == AppLanguage.HINDI) com.example.ui.i18n.HindiStrings else com.example.ui.i18n.EnglishStrings
+        val greeting = String.format(strings.omniVoiceWelcomeFmt, recipe.name)
+        _omniVoiceState.value = OmniVoiceUiState(
+            activeRecipe = recipe,
+            messages = listOf(ChatMessage(isFromUser = false, text = greeting)),
+            isThinking = false,
+            lastSpokenResponse = greeting,
+            errorMessage = null
+        )
+        voiceAssistantManager.clearError()
+        voiceAssistantManager.speak(greeting, lang.code, viewModelScope)
+    }
+
+    fun sendOmniVoiceRecipeQuery(query: String, autoSpeak: Boolean = true) {
+        val trimmed = query.trim()
+        val recipe = _omniVoiceState.value.activeRecipe ?: return
+        if (trimmed.isBlank()) return
+
+        voiceAssistantManager.stopListening()
+        voiceAssistantManager.stopSpeaking()
+        voiceAssistantManager.clearError()
+
+        val updatedMessages = _omniVoiceState.value.messages.toMutableList().apply {
+            add(ChatMessage(isFromUser = true, text = trimmed))
+        }
+        _omniVoiceState.value = _omniVoiceState.value.copy(
+            messages = updatedMessages,
+            isThinking = true,
+            errorMessage = null
+        )
+
+        viewModelScope.launch {
+            val profile = _currentUserProfile.value
+            val langCode = _currentLanguage.value.code
+            val result = aiOrchestrator.voiceChatWithChef(
+                recipe = recipe,
+                history = updatedMessages,
+                query = trimmed,
+                profile = profile,
+                languageCode = langCode
+            )
+            result.fold(
+                onSuccess = { chefReply ->
+                    val afterReply = _omniVoiceState.value.messages.toMutableList().apply {
+                        add(ChatMessage(isFromUser = false, text = chefReply))
+                    }
+                    _omniVoiceState.value = _omniVoiceState.value.copy(
+                        messages = afterReply,
+                        isThinking = false,
+                        lastSpokenResponse = chefReply,
+                        errorMessage = null
+                    )
+                    if (autoSpeak) {
+                        voiceAssistantManager.speak(chefReply, langCode, viewModelScope)
+                    }
+                },
+                onFailure = { err ->
+                    _omniVoiceState.value = _omniVoiceState.value.copy(
+                        isThinking = false,
+                        errorMessage = err.localizedMessage ?: "Failed to connect to Omni Voice Chef."
+                    )
+                }
+            )
+        }
+    }
+
+    fun startOmniVoiceListening() {
+        val langCode = _currentLanguage.value.code
+        voiceAssistantManager.startListening(langCode) { transcript ->
+            sendOmniVoiceRecipeQuery(transcript, autoSpeak = true)
+        }
+    }
+
+    fun stopOmniVoiceListening() {
+        voiceAssistantManager.stopListening()
+    }
+
+    fun speakOmniVoiceText(text: String) {
+        val langCode = _currentLanguage.value.code
+        voiceAssistantManager.speak(text, langCode, viewModelScope)
+    }
+
+    fun stopOmniVoiceSpeaking() {
+        voiceAssistantManager.stopSpeaking()
+    }
+
+    fun closeOmniVoice() {
+        voiceAssistantManager.stopListening()
+        voiceAssistantManager.stopSpeaking()
+        voiceAssistantManager.clearError()
+        _omniVoiceState.value = OmniVoiceUiState()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        voiceAssistantManager.shutdown()
     }
 
     fun submitFeedback(

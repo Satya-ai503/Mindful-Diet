@@ -312,6 +312,23 @@ interface AppStrings {
     val chefThinking: String
     val ayurvedicBalance: String
     val ayurvedicAffinity: String
+
+    // Omni Voice Assistant (Recipe Details)
+    val omniVoiceTitle: String
+    val omniVoiceSubtitle: String
+    val omniVoiceAskChefBtn: String
+    val omniVoiceListening: String
+    val omniVoiceSpeaking: String
+    val omniVoiceTapToSpeak: String
+    val omniVoiceStopSpeaking: String
+    val omniVoiceStopListening: String
+    val omniVoiceReplayAudio: String
+    val omniVoicePermissionRationale: String
+    val omniVoiceInputPlaceholder: String
+    val omniVoiceQuickSub: String
+    val omniVoiceQuickAyurveda: String
+    val omniVoiceQuickStepTip: String
+    val omniVoiceWelcomeFmt: String
 }
 
 val EnglishStrings: AppStrings = object : AppStrings {
@@ -595,6 +612,22 @@ val EnglishStrings: AppStrings = object : AppStrings {
     override val chefThinking = "Chef is thinking..."
     override val ayurvedicBalance = "Ayurvedic balance"
     override val ayurvedicAffinity = "Ayurvedic affinity"
+
+    override val omniVoiceTitle = "Omni Voice • Mindful Chef"
+    override val omniVoiceSubtitle = "Interactive voice chat grounded in this recipe & your diet"
+    override val omniVoiceAskChefBtn = "Omni Voice Chef Chat"
+    override val omniVoiceListening = "Listening... Speak now"
+    override val omniVoiceSpeaking = "Chef is speaking..."
+    override val omniVoiceTapToSpeak = "Tap mic to ask the Chef"
+    override val omniVoiceStopSpeaking = "Stop Audio"
+    override val omniVoiceStopListening = "Stop Listening"
+    override val omniVoiceReplayAudio = "Replay Voice"
+    override val omniVoicePermissionRationale = "Microphone permission is required for voice input. You can also tap a quick prompt or type below."
+    override val omniVoiceInputPlaceholder = "Or type a question for Omni Voice Chef..."
+    override val omniVoiceQuickSub = "What can I substitute here?"
+    override val omniVoiceQuickAyurveda = "Explain Ayurvedic benefits"
+    override val omniVoiceQuickStepTip = "Tips for cooking this dish"
+    override val omniVoiceWelcomeFmt = "Namaste! I am your Omni Voice Chef for %s. Tap the microphone and ask me about ingredient substitutions, cooking steps, or Ayurvedic balance!"
 }
 
 val HindiStrings: AppStrings = object : AppStrings {
@@ -878,6 +911,22 @@ val HindiStrings: AppStrings = object : AppStrings {
     override val chefThinking = "शेफ विचार कर रहे हैं..."
     override val ayurvedicBalance = "आयुर्वेदिक संतुलन"
     override val ayurvedicAffinity = "आयुर्वेदिक संतुलन"
+
+    override val omniVoiceTitle = "ओम्नी वॉइस • माइंडफुल शेफ"
+    override val omniVoiceSubtitle = "इस रेसिपी और आपकी आहार शैली पर आधारित इंटरैक्टिव वॉइस चैट"
+    override val omniVoiceAskChefBtn = "ओम्नी वॉइस शेफ से पूछें"
+    override val omniVoiceListening = "सुन रहे हैं... अब बोलें"
+    override val omniVoiceSpeaking = "शेफ बोल रहे हैं..."
+    override val omniVoiceTapToSpeak = "शेफ से बोलकर पूछने के लिए माइक दबाएं"
+    override val omniVoiceStopSpeaking = "आवाज़ रोकें"
+    override val omniVoiceStopListening = "सुनना बंद करें"
+    override val omniVoiceReplayAudio = "फिर से सुनें"
+    override val omniVoicePermissionRationale = "बोलकर पूछने के लिए माइक्रोफ़ोन अनुमति आवश्यक है। आप नीचे दिए गए विकल्प भी चुन सकते हैं।"
+    override val omniVoiceInputPlaceholder = "या ओम्नी वॉइस शेफ के लिए प्रश्न टाइप करें..."
+    override val omniVoiceQuickSub = "मैं इसमें क्या विकल्प उपयोग कर सकता हूँ?"
+    override val omniVoiceQuickAyurveda = "इसके आयुर्वेदिक लाभ बताएं"
+    override val omniVoiceQuickStepTip = "इसे पकाने के खास टिप्स"
+    override val omniVoiceWelcomeFmt = "नमस्ते! मैं %s के लिए आपका ओम्नी वॉइस शेफ हूँ। माइक दबाएं और मुझसे सामग्री के विकल्प, पकाने की विधि या आयुर्वेदिक संतुलन के बारे में पूछें!"
 }
 
 val LocalAppStrings = compositionLocalOf { EnglishStrings }

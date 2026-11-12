@@ -14,6 +14,9 @@ object GeminiConfigService {
     // Model for conversational culinary and Ayurvedic Q&A guidance
     const val CONVERSATIONAL_MODEL = "gemini-3.8-flash"
 
+    // Model for Gemini Flash Text-to-Speech (TTS) audio synthesis
+    const val TTS_MODEL = "gemini-3.1-flash-tts-preview"
+
     // Coroutine inference timeout window in milliseconds (30-60s per Firebase AI Logic contract)
     const val TIMEOUT_MILLIS = 60_000L
 

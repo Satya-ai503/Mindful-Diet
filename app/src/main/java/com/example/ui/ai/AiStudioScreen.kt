@@ -34,9 +34,11 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restaurant
@@ -103,6 +105,7 @@ fun AiStudioScreen(
     val foodFitState by viewModel.foodFitAssessmentState.collectAsState()
     val recipeState by viewModel.recipeGenerationState.collectAsState()
     val chatState by viewModel.chatUiState.collectAsState()
+    val omniVoiceState by viewModel.omniVoiceState.collectAsState()
     val userProfile by viewModel.currentUserProfile.collectAsState()
 
     Column(
@@ -240,6 +243,9 @@ fun AiStudioScreen(
                     onLogRecipe = { recipe, mealType ->
                         viewModel.logAiRecipeToMeals(recipe, mealType)
                     },
+                    onOpenOmniVoice = { recipe ->
+                        viewModel.openOmniVoiceForRecipe(recipe)
+                    },
                     onReset = { viewModel.resetAiStates() }
                 )
                 2 -> ConversationalGuidanceTab(
@@ -249,6 +255,13 @@ fun AiStudioScreen(
                 )
             }
         }
+    }
+
+    if (omniVoiceState.activeRecipe != null) {
+        VoiceAssistantOverlay(
+            viewModel = viewModel,
+            onDismiss = { viewModel.closeOmniVoice() }
+        )
     }
 }
 
@@ -669,6 +682,7 @@ private fun RecipeGeneratorTab(
     state: AiRecipeUiState,
     onGenerate: (mealType: String, time: Int, spice: String) -> Unit,
     onLogRecipe: (ValidatedRecipe, String) -> Unit,
+    onOpenOmniVoice: (ValidatedRecipe) -> Unit,
     onReset: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -898,7 +912,8 @@ private fun RecipeGeneratorTab(
                 state.recipes.forEach { recipe ->
                     ValidatedRecipeCard(
                         recipe = recipe,
-                        onLog = { onLogRecipe(recipe, mealType) }
+                        onLog = { onLogRecipe(recipe, mealType) },
+                        onOpenOmniVoice = { onOpenOmniVoice(recipe) }
                     )
                 }
             }
@@ -910,7 +925,8 @@ private fun RecipeGeneratorTab(
 @Composable
 private fun ValidatedRecipeCard(
     recipe: ValidatedRecipe,
-    onLog: () -> Unit
+    onLog: () -> Unit,
+    onOpenOmniVoice: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     var expanded by remember { mutableStateOf(false) }
@@ -1200,6 +1216,66 @@ private fun ValidatedRecipeCard(
                         recipe.substitutions.forEach { sub ->
                             Text("• $sub", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Omni Voice Chef Interactive Voice Chat Card (Active inside Recipe Details)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenOmniVoice() }
+                        .testTag("btn_omni_voice_recipe")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Mic,
+                                    contentDescription = cardStrings.omniVoiceAskChefBtn,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = cardStrings.omniVoiceAskChefBtn,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = cardStrings.omniVoiceSubtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.Filled.GraphicEq,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }

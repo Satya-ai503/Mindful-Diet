@@ -499,5 +499,55 @@ class ExampleUnitTest {
         assertEquals("" to "", NutritionCalculator.cmToFeetInches(null))
         assertEquals("" to "", NutritionCalculator.cmToFeetInches(-5f))
     }
+
+    @Test
+    fun testOmniVoiceRecipeContextAndStrings() {
+        val en = com.example.ui.i18n.EnglishStrings
+        val hi = com.example.ui.i18n.HindiStrings
+
+        assertTrue(en.omniVoiceTitle.isNotBlank())
+        assertTrue(hi.omniVoiceTitle.isNotBlank())
+        assertTrue(en.omniVoiceAskChefBtn.isNotBlank())
+        assertTrue(hi.omniVoiceAskChefBtn.isNotBlank())
+        assertEquals("gemini-3.1-flash-tts-preview", com.example.domain.ai.GeminiConfigService.TTS_MODEL)
+
+        val proposal = com.example.domain.ai.AiRecipeProposal(
+            name = "Moong Dal Khichdi",
+            description = "Comforting Ayurvedic one-pot meal",
+            ingredients = listOf(
+                com.example.domain.ai.AiIngredientItem(name = "Moong Dal", quantity = 100f, unit = "g"),
+                com.example.domain.ai.AiIngredientItem(name = "Ghee", quantity = 1f, unit = "tbsp")
+            ),
+            cookware = listOf("Pressure Cooker"),
+            instructions = listOf("Wash dal and rice", "Pressure cook with turmeric and salt"),
+            prepTimeMinutes = 10,
+            cookTimeMinutes = 15,
+            servings = 2,
+            regionalCuisine = "North Indian",
+            spiceLevel = "Mild",
+            suggestedSubstitutions = listOf("Use mustard oil instead of ghee for vegan diet")
+        )
+        val profile = UserProfileEntity(
+            userId = "u_voice",
+            dietaryPattern = "Vegetarian",
+            allergies = "Peanuts",
+            exclusions = "Onion",
+            spiceLevel = "Mild",
+            confirmedPantry = "Moong Dal,Rice,Ghee",
+            confirmedEquipment = "Pressure Cooker"
+        )
+        val validatedRecipe = com.example.domain.ai.DeterministicValidationEngine.validateRecipe(proposal, profile)
+        val orchestrator = com.example.domain.ai.AiOrchestrator()
+
+        val enContext = orchestrator.buildRecipeVoiceContext(validatedRecipe, profile, "en")
+        assertTrue(enContext.contains("Moong Dal Khichdi"))
+        assertTrue(enContext.contains("Peanuts"))
+        assertTrue(enContext.contains("Pressure Cooker"))
+        assertTrue(enContext.contains("Respond in warm, conversational English"))
+
+        val hiContext = orchestrator.buildRecipeVoiceContext(validatedRecipe, profile, "hi")
+        assertTrue(hiContext.contains("Moong Dal Khichdi"))
+        assertTrue(hiContext.contains("Respond in warm, conversational Hindi"))
+    }
 }
 

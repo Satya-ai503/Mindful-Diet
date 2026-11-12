@@ -162,6 +162,112 @@ class AiOrchestrator(
         return Result.failure(Exception(message, directError ?: fbError))
     }
 
+    /**
+     * Constructs the contextual system prompt for the Omni Voice Chef Assistant
+     * grounded in the active recipe details and user dietary profile.
+     */
+    fun buildRecipeVoiceContext(
+        recipe: ValidatedRecipe,
+        profile: UserProfileEntity?,
+        languageCode: String = "en"
+    ): String {
+        return buildString {
+            appendLine("=== OMNI VOICE CHEF CONTEXT (ACTIVE RECIPE DETAILS) ===")
+            appendLine("Active Recipe Name: ${recipe.name}")
+            appendLine("Regional Cuisine: ${recipe.regionalCuisine}")
+            appendLine("Meal Type: ${recipe.mealType}")
+            appendLine("Spice Level: ${recipe.spiceLevel}")
+            appendLine("Prep Time: ${recipe.prepTimeMinutes} mins | Cook Time: ${recipe.cookTimeMinutes} mins | Servings: ${recipe.servings}")
+            if (recipe.description.isNotBlank()) {
+                appendLine("Description: ${recipe.description}")
+            }
+            appendLine("Ingredients:")
+            recipe.ingredients.forEach { ing ->
+                val qtyStr = if (ing.quantity % 1 == 0f) ing.quantity.toInt().toString() else ing.quantity.toString()
+                appendLine("- $qtyStr ${ing.unit} ${ing.name}")
+            }
+            if (recipe.cookware.isNotEmpty()) {
+                appendLine("Required Cookware: ${recipe.cookware.joinToString(", ")}")
+            }
+            if (recipe.instructions.isNotEmpty()) {
+                appendLine("Step-by-Step Instructions:")
+                recipe.instructions.forEachIndexed { idx, step ->
+                    appendLine("${idx + 1}. $step")
+                }
+            }
+            if (recipe.substitutions.isNotEmpty()) {
+                appendLine("Suggested Substitutions: ${recipe.substitutions.joinToString("; ")}")
+            }
+            recipe.caloriesPerServing?.let {
+                appendLine("Verified ICMR Nutrition per serving: ${it.toInt()} kcal, Protein: ${recipe.proteinPerServing ?: 0f}g, Carbs: ${recipe.carbsPerServing ?: 0f}g, Fat: ${recipe.fatPerServing ?: 0f}g")
+            }
+
+            if (profile != null) {
+                appendLine()
+                appendLine("=== USER DIETARY PROTOCOL & SAFETY ===")
+                appendLine("Dietary Pattern: ${profile.dietaryPattern}")
+                if (profile.allergies.isNotBlank()) {
+                    appendLine("DECLARED ALLERGENS (STRICTLY FORBIDDEN): ${profile.allergies}")
+                }
+                if (profile.exclusions.isNotBlank()) {
+                    appendLine("Excluded Ingredients: ${profile.exclusions}")
+                }
+                appendLine("Preferred Spice Level: ${profile.spiceLevel}")
+                if (profile.confirmedPantry.isNotBlank()) {
+                    appendLine("Available Pantry: ${profile.confirmedPantry}")
+                }
+                if (profile.confirmedEquipment.isNotBlank()) {
+                    appendLine("Available Cookware: ${profile.confirmedEquipment}")
+                }
+            }
+
+            appendLine()
+            appendLine("=== VOICE RESPONSE GUIDELINES ===")
+            if (languageCode.lowercase() == "hi") {
+                appendLine("Respond in warm, conversational Hindi (हिन्दी). Keep the response concise (2 to 4 spoken sentences) so it sounds natural when read aloud by Omni Voice. Do NOT use markdown bullets, asterisks, or hashtags. Focus on practical Indian kitchen tips, safe ingredient substitutions, and Ayurvedic balance.")
+            } else {
+                appendLine("Respond in warm, conversational English. Keep the response concise (2 to 4 spoken sentences) so it sounds natural when read aloud by Omni Voice. Do NOT use markdown bullets, asterisks, or hashtags. Focus on practical Indian kitchen tips, safe ingredient substitutions, and Ayurvedic balance.")
+            }
+        }
+    }
+
+    /**
+     * Executes interactive Omni Voice chat with the Mindful Chef grounded in a specific recipe.
+     */
+    suspend fun voiceChatWithChef(
+        recipe: ValidatedRecipe,
+        history: List<ChatMessage>,
+        query: String,
+        profile: UserProfileEntity?,
+        languageCode: String = "en"
+    ): Result<String> {
+        val recipeContext = buildRecipeVoiceContext(recipe, profile, languageCode)
+
+        val fbResult = firebaseProvider.sendConversationalMessage(history, query, recipeContext)
+        val rawResult = if (fbResult.isSuccess) {
+            fbResult
+        } else {
+            val fbError = fbResult.exceptionOrNull()
+            Log.w(TAG, "Firebase AI Omni Voice chat failed: ${fbError?.message}. Falling back to direct Gemini API...", fbError)
+
+            val directResult = directProvider.sendConversationalMessage(history, query, recipeContext)
+            if (directResult.isSuccess) {
+                directResult
+            } else {
+                val directError = directResult.exceptionOrNull()
+                val message = formatDualFailureMessage(fbError, directError)
+                Result.failure(Exception(message, directError ?: fbError))
+            }
+        }
+
+        return rawResult.map { reply ->
+            // Clean markdown symbols for natural voice synthesis and clean display
+            reply.replace(Regex("[*#_`~]+"), "")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        }
+    }
+
     private fun formatDualFailureMessage(fbError: Throwable?, directError: Throwable?): String {
         val fbMsg = fbError?.message ?: "Firebase AI error"
         val directMsg = directError?.message ?: "Direct API error"
