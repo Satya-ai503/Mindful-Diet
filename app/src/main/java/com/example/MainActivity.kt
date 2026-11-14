@@ -29,6 +29,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.AppDestination
 import com.example.ui.MainViewModel
 import com.example.ui.ai.AiStudioScreen
+import com.example.ui.ai.VoiceAssistantOverlay
 import com.example.ui.auth.AuthScreen
 import com.example.ui.components.MindfulBottomNav
 import com.example.ui.home.HomeScreen
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
             val destination by viewModel.currentDestination.collectAsState()
             val snackbarMessage by viewModel.snackbarMessage.collectAsState()
             val showQuickLog by viewModel.showQuickLogDialog.collectAsState()
+            val omniVoiceState by viewModel.omniVoiceState.collectAsState()
 
             val isDark = profile?.darkModeTheme ?: false
             val isHighContrast = profile?.highContrastTheme ?: false
@@ -147,6 +149,14 @@ class MainActivity : ComponentActivity() {
                             // Quick Log Dialog
                             if (showQuickLog) {
                                 QuickLogDialog(viewModel = viewModel)
+                            }
+
+                            // Global Omni Voice Chef Overlay
+                            if (omniVoiceState.activeRecipe != null) {
+                                VoiceAssistantOverlay(
+                                    viewModel = viewModel,
+                                    onDismiss = { viewModel.closeOmniVoice() }
+                                )
                             }
                         }
                     }

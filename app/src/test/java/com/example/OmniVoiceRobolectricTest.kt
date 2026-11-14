@@ -122,4 +122,30 @@ class OmniVoiceRobolectricTest {
         assertEquals("Privacy Policy", EnglishStrings.privacyPolicyTitle)
         assertEquals("Terms of Service", EnglishStrings.termsOfServiceTitle)
     }
+
+    @Test
+    fun generalOmniVoiceOpensAndAnswersSpokenQuery() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = MainViewModel(app)
+
+        viewModel.setLanguage(AppLanguage.ENGLISH)
+        viewModel.openGeneralOmniVoice(startListeningImmediately = false)
+
+        val initialState = viewModel.omniVoiceState.value
+        assertNotNull(initialState.activeRecipe)
+        assertEquals(1, initialState.messages.size)
+
+        // Simulate speaking a question to Mindful Diet via Omni Voice
+        viewModel.sendOmniVoiceRecipeQuery("How do I cook this recipe step by step?", autoSpeak = true)
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        // Wait briefly for coroutine completion
+        Thread.sleep(250)
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        val updatedState = viewModel.omniVoiceState.value
+        assertEquals(true, updatedState.messages.size >= 2)
+        assertNotNull(updatedState.lastSpokenResponse)
+        viewModel.closeOmniVoice()
+    }
 }

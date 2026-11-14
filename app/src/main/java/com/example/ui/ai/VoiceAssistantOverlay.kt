@@ -109,12 +109,8 @@ fun VoiceAssistantOverlay(
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) {
-            showPermissionMessage = false
-            viewModel.startOmniVoiceListening()
-        } else {
-            showPermissionMessage = true
-        }
+        showPermissionMessage = !granted
+        viewModel.startOmniVoiceListening()
     }
 
     val listState = rememberLazyListState()

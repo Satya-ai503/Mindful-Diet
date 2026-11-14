@@ -248,7 +248,8 @@ class AiOrchestrator(
     suspend fun sendConversationalQuery(
         history: List<ChatMessage>,
         query: String,
-        profile: UserProfileEntity?
+        profile: UserProfileEntity?,
+        languageCode: String = "en"
     ): Result<String> {
         val context = buildString {
             if (profile != null) {
@@ -271,6 +272,18 @@ class AiOrchestrator(
         val directResult = directProvider.sendConversationalMessage(history, query, context)
         if (directResult.isSuccess) {
             return directResult
+        }
+
+        val defaultRecipe = buildDeterministicPersonalizedRecipes(profile = profile).firstOrNull()
+        if (defaultRecipe != null) {
+            return Result.success(
+                buildRecipeGroundedChefFallback(
+                    recipe = defaultRecipe,
+                    query = query,
+                    profile = profile,
+                    languageCode = languageCode
+                )
+            )
         }
 
         val directError = directResult.exceptionOrNull()

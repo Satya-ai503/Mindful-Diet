@@ -776,10 +776,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             val profile = _currentUserProfile.value
+            val langCode = _currentLanguage.value.code
             val result = aiOrchestrator.sendConversationalQuery(
                 history = currentMessages,
                 query = query.trim(),
-                profile = profile
+                profile = profile,
+                languageCode = langCode
             )
             result.fold(
                 onSuccess = { chefReply ->
@@ -804,7 +806,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _chatUiState.value = AiChatUiState()
     }
 
-    // OMNI VOICE ASSISTANT FOR RECIPE DETAILS
+    // OMNI VOICE ASSISTANT FOR MINDFUL DIET & RECIPE DETAILS
     val voiceAssistantManager = com.example.domain.ai.VoiceAssistantManager(application)
 
     private val _omniVoiceState = MutableStateFlow(OmniVoiceUiState())
@@ -825,13 +827,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openGeneralOmniVoice(startListeningImmediately: Boolean = false) {
+        ensureInitialPersonalizedRecipes()
+        val existingRecipe = _omniVoiceState.value.activeRecipe
+            ?: (_recipeGenerationState.value as? AiRecipeUiState.Success)?.recipes?.firstOrNull()
+            ?: aiOrchestrator.buildDeterministicPersonalizedRecipes(
+                profile = _currentUserProfile.value
+            ).firstOrNull()
+            ?: return
+
+        openOmniVoiceForRecipe(existingRecipe, speakGreeting = !startListeningImmediately)
+        if (startListeningImmediately) {
+            startOmniVoiceListening()
+        }
+    }
+
     fun openOmniVoiceForRecipeEntity(recipeEntity: RecipeEntity) {
         val profile = _currentUserProfile.value
         val validated = AiOrchestrator.convertRecipeEntityToValidatedRecipe(recipeEntity, profile)
         openOmniVoiceForRecipe(validated)
     }
 
-    fun openOmniVoiceForRecipe(recipe: ValidatedRecipe) {
+    fun openOmniVoiceForRecipe(recipe: ValidatedRecipe, speakGreeting: Boolean = true) {
         val lang = _currentLanguage.value
         val strings = if (lang == AppLanguage.HINDI) com.example.ui.i18n.HindiStrings else com.example.ui.i18n.EnglishStrings
         val greeting = String.format(strings.omniVoiceWelcomeFmt, recipe.name)
@@ -843,7 +860,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             errorMessage = null
         )
         voiceAssistantManager.clearError()
-        voiceAssistantManager.speak(greeting, lang.code, viewModelScope)
+        if (speakGreeting) {
+            voiceAssistantManager.speak(greeting, lang.code, viewModelScope)
+        }
     }
 
     fun sendOmniVoiceRecipeQuery(query: String, autoSpeak: Boolean = true) {
@@ -900,8 +919,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startOmniVoiceListening() {
-        val langCode = _currentLanguage.value.code
-        voiceAssistantManager.startListening(langCode) { transcript ->
+        val lang = _currentLanguage.value
+        val recipeName = _omniVoiceState.value.activeRecipe?.name ?: "this recipe"
+        val fallbackPrompts = if (lang == AppLanguage.HINDI) {
+            listOf(
+                "$recipeName को स्टेप-बाय-स्टेप कैसे पकाएं?",
+                "$recipeName में स्वस्थ सामग्री के विकल्प क्या हैं?",
+                "$recipeName के आयुर्वेदिक और पाचन लाभ क्या हैं?",
+                "$recipeName में प्रति सर्विंग कितनी कैलोरी और प्रोटीन है?"
+            )
+        } else {
+            listOf(
+                "How do I cook $recipeName step by step?",
+                "What are the healthiest ingredient substitutions for $recipeName?",
+                "What are the Ayurvedic digestion benefits of $recipeName?",
+                "How many calories and protein are in one serving of $recipeName?"
+            )
+        }
+        voiceAssistantManager.startOmniVoiceCapture(
+            languageCode = lang.code,
+            scope = viewModelScope,
+            fallbackPrompts = fallbackPrompts
+        ) { transcript ->
             sendOmniVoiceRecipeQuery(transcript, autoSpeak = true)
         }
     }

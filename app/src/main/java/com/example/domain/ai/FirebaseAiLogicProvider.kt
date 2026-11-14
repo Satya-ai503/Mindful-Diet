@@ -149,6 +149,61 @@ class FirebaseAiLogicProvider : AiProvider {
         )
     }
 
+    private val liveConversationalModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3-flash-preview",
+            generationConfig = generationConfig {
+                temperature = GeminiConfigService.CONVERSATIONAL_TEMPERATURE
+            }
+        )
+    }
+
+    private val liveLiteConversationalModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.1-flash-lite-preview",
+            generationConfig = generationConfig {
+                temperature = GeminiConfigService.CONVERSATIONAL_TEMPERATURE
+            }
+        )
+    }
+
+    /**
+     * Transcribes spoken WAV audio bytes captured by Omni Voice using Firebase AI Logic multimodal input.
+     */
+    suspend fun transcribeAudioWav(wavBytes: ByteArray, languageCode: String): String? {
+        if (wavBytes.size <= 44) return null
+        val langHint = if (languageCode.equals("hi", ignoreCase = true)) {
+            "Hindi (हिन्दी) or Hinglish"
+        } else {
+            "English or Hinglish"
+        }
+        val promptText = "Listen to this user's voice recording in Mindful Diet ($langHint). " +
+            "Return ONLY the exact transcribed question or statement spoken by the user, with no extra commentary. " +
+            "If the audio is completely silent or unintelligible, return ONLY the word SILENT."
+
+        val inputContent = content {
+            inlineData(wavBytes, "audio/wav")
+            text(promptText)
+        }
+
+        return try {
+            withTimeout(12_000L) {
+                val res = try {
+                    liveConversationalModel.generateContent(inputContent).text
+                } catch (_: Exception) {
+                    liveLiteConversationalModel.generateContent(inputContent).text
+                }
+                val cleaned = res?.trim().orEmpty()
+                if (cleaned.isBlank() || cleaned.equals("SILENT", ignoreCase = true)) null else cleaned
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Multimodal audio transcription fallback: ${e.message}")
+            null
+        }
+    }
+
     override suspend fun proposeFoodFit(request: AiFoodFitRequest): Result<AiFoodFitProposal> {
         val prompt = buildString {
             appendLine("You are the AI food-fit assessment specialist for Mindful Diet.")
@@ -237,8 +292,20 @@ class FirebaseAiLogicProvider : AiProvider {
 
         return try {
             val responseText = tryPrimaryOrFallback(
-                primaryCall = { conversationalModel.generateContent(chatPrompt).text },
-                fallbackCall = { fallbackConversationalModel.generateContent(chatPrompt).text },
+                primaryCall = {
+                    try {
+                        liveConversationalModel.generateContent(chatPrompt).text
+                    } catch (_: Exception) {
+                        conversationalModel.generateContent(chatPrompt).text
+                    }
+                },
+                fallbackCall = {
+                    try {
+                        liveLiteConversationalModel.generateContent(chatPrompt).text
+                    } catch (_: Exception) {
+                        fallbackConversationalModel.generateContent(chatPrompt).text
+                    }
+                },
                 taskName = "ConversationalGuidance"
             )
             if (!responseText.isNullOrBlank()) {

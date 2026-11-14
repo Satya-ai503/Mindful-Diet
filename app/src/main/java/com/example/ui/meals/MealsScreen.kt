@@ -583,6 +583,7 @@ fun MealsScreen(viewModel: MainViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
+                                viewModel.selectedRecipeForDetail.value = null
                                 viewModel.openOmniVoiceForRecipeEntity(rec)
                             }
                             .testTag("btn_omni_voice_meals_recipe")
@@ -666,14 +667,6 @@ fun MealsScreen(viewModel: MainViewModel) {
                     Text(strings.close)
                 }
             }
-        )
-    }
-
-    val omniVoiceState by viewModel.omniVoiceState.collectAsState()
-    if (omniVoiceState.activeRecipe != null) {
-        VoiceAssistantOverlay(
-            viewModel = viewModel,
-            onDismiss = { viewModel.closeOmniVoice() }
         )
     }
 

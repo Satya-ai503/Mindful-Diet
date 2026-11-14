@@ -126,28 +126,62 @@ fun AiStudioScreen(
                     .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_mindful_logo),
-                        contentDescription = "Mindful Diet Logo",
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_mindful_logo),
+                            contentDescription = "Mindful Diet Logo",
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                        Column {
+                            Text(
+                                text = strings.aiStudioTitle,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = strings.aiStudioSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                    )
-                    Column {
-                        Text(
-                            text = strings.aiStudioTitle,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = strings.aiStudioSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                            .clickable { viewModel.openGeneralOmniVoice(startListeningImmediately = true) }
+                            .testTag("btn_ai_studio_header_omni_voice")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Mic,
+                                contentDescription = strings.omniVoiceTapToSpeak,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Omni Voice",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
                     }
                 }
 
@@ -257,17 +291,11 @@ fun AiStudioScreen(
                 2 -> ConversationalGuidanceTab(
                     state = chatState,
                     onSendMessage = { prompt -> viewModel.sendConversationalQuery(prompt) },
+                    onOpenOmniVoice = { viewModel.openGeneralOmniVoice(startListeningImmediately = true) },
                     onClearChat = { viewModel.clearChatSession() }
                 )
             }
         }
-    }
-
-    if (omniVoiceState.activeRecipe != null) {
-        VoiceAssistantOverlay(
-            viewModel = viewModel,
-            onDismiss = { viewModel.closeOmniVoice() }
-        )
     }
 }
 
@@ -1311,6 +1339,7 @@ private fun ValidatedRecipeCard(
 private fun ConversationalGuidanceTab(
     state: AiChatUiState,
     onSendMessage: (String) -> Unit,
+    onOpenOmniVoice: () -> Unit,
     onClearChat: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -1504,7 +1533,7 @@ private fun ConversationalGuidanceTab(
             }
         }
 
-        // Input Bar
+        // Input Bar with Omni Voice Mic + Send
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1524,6 +1553,20 @@ private fun ConversationalGuidanceTab(
                     .weight(1f)
                     .testTag("input_chef_prompt")
             )
+            IconButton(
+                onClick = onOpenOmniVoice,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .testTag("btn_ask_chef_omni_voice")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Mic,
+                    contentDescription = strings.omniVoiceTapToSpeak,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
             IconButton(
                 onClick = {
                     if (promptInput.isNotBlank()) {
