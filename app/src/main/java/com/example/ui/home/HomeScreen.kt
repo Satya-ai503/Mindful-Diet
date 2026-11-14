@@ -408,22 +408,22 @@ fun HomeScreen(viewModel: MainViewModel) {
                 ) {
                     MacroPill(
                         label = strings.protein,
-                        value = if (nutritionSummary.totalProtein != null) "${nutritionSummary.totalProtein.toInt()}g" else "Unknown",
+                        value = if (nutritionSummary.totalProtein != null) "${nutritionSummary.totalProtein.toInt()}g" else strings.unknown,
                         color = MaterialTheme.colorScheme.primary
                     )
                     MacroPill(
                         label = strings.carbs,
-                        value = if (nutritionSummary.totalCarbs != null) "${nutritionSummary.totalCarbs.toInt()}g" else "Unknown",
+                        value = if (nutritionSummary.totalCarbs != null) "${nutritionSummary.totalCarbs.toInt()}g" else strings.unknown,
                         color = MindfulTurmeric
                     )
                     MacroPill(
                         label = strings.fat,
-                        value = if (nutritionSummary.totalFat != null) "${nutritionSummary.totalFat.toInt()}g" else "Unknown",
+                        value = if (nutritionSummary.totalFat != null) "${nutritionSummary.totalFat.toInt()}g" else strings.unknown,
                         color = MindfulTerracotta
                     )
                     MacroPill(
                         label = strings.fiber,
-                        value = if (nutritionSummary.totalFiber != null) "${nutritionSummary.totalFiber.toInt()}g" else "Unknown",
+                        value = if (nutritionSummary.totalFiber != null) "${nutritionSummary.totalFiber.toInt()}g" else strings.unknown,
                         color = Color(0xFF40916C)
                     )
                 }

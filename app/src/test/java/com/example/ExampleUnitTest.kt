@@ -549,5 +549,69 @@ class ExampleUnitTest {
         assertTrue(hiContext.contains("Moong Dal Khichdi"))
         assertTrue(hiContext.contains("Respond in warm, conversational Hindi"))
     }
+
+    @Test
+    fun testOmniVoiceApiKeyIntegration() {
+        val manager = com.example.domain.ai.OmniVoiceApiKeyManager
+        // 1. Verify default active key
+        assertEquals("sk_test_bea71aef4c7d4d2f860bbfb2d1441dde", manager.DEFAULT_OMNI_VOICE_KEY)
+        assertEquals("sk_test_bea71aef4c7d4d2f860bbfb2d1441dde", manager.getEffectiveApiKey(null))
+        assertTrue(manager.hasValidKey(null))
+        assertTrue(manager.isAssistantEnabled(null))
+
+        // 2. Verify masking
+        val masked = manager.maskApiKey("sk_test_bea71aef4c7d4d2f860bbfb2d1441dde")
+        assertEquals("sk_test_••••••••1dde", masked)
+
+        // 3. Test in-memory override
+        manager.setInMemoryKey("sk_test_custom_override_key_9999")
+        assertEquals("sk_test_custom_override_key_9999", manager.getEffectiveApiKey(null))
+        assertEquals("sk_test_••••••••9999", manager.getDisplayMaskedKey(null))
+
+        // Reset
+        manager.setInMemoryKey(null)
+        assertEquals("sk_test_bea71aef4c7d4d2f860bbfb2d1441dde", manager.getEffectiveApiKey(null))
+    }
+
+    @Test
+    fun testOmniVoiceEndToEndRecipeAndChefFallback() = kotlinx.coroutines.runBlocking {
+        val profile = UserProfileEntity(
+            userId = "u_omni_e2e",
+            dietaryPattern = "Vegetarian",
+            spiceLevel = "Medium",
+            confirmedPantry = "Moong Dal,Rice,Turmeric,Ghee",
+            confirmedEquipment = "Pressure Cooker,Kadai"
+        )
+        val orchestrator = com.example.domain.ai.AiOrchestrator()
+
+        val recipes = orchestrator.buildDeterministicPersonalizedRecipes(
+            profile = profile,
+            mealType = "Lunch",
+            maxTimeMinutes = 30,
+            spiceLevel = "Medium"
+        )
+        assertTrue(recipes.isNotEmpty())
+        val firstRecipe = recipes.first()
+        assertTrue(firstRecipe.name.isNotBlank())
+        assertTrue(firstRecipe.ingredients.isNotEmpty())
+        assertTrue(firstRecipe.instructions.isNotEmpty())
+
+        val enSubReply = orchestrator.buildRecipeGroundedChefFallback(
+            recipe = firstRecipe,
+            query = "What can I substitute in this recipe?",
+            profile = profile,
+            languageCode = "en"
+        )
+        assertTrue(enSubReply.contains(firstRecipe.name))
+
+        val hiAyurvedaReply = orchestrator.buildRecipeGroundedChefFallback(
+            recipe = firstRecipe,
+            query = "आयुर्वेद और पाचन लाभ बताएं",
+            profile = profile,
+            languageCode = "hi"
+        )
+        assertTrue(hiAyurvedaReply.contains(firstRecipe.name))
+        assertTrue(hiAyurvedaReply.contains("आयुर्वेद"))
+    }
 }
 

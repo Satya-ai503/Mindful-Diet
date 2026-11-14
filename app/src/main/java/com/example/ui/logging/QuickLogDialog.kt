@@ -256,7 +256,10 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                         }
                     } else {
                         Text(
-                            text = "Showing ${filteredFoods.size} items • Tap to select",
+                            text = if (strings.language == com.example.ui.i18n.AppLanguage.HINDI)
+                                "${filteredFoods.size} आइटम दिखाए जा रहे हैं • चुनने के लिए टैप करें"
+                            else
+                                "Showing ${filteredFoods.size} items • Tap to select",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
@@ -596,7 +599,12 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                             viewModel.showQuickLogDialog.value = false
                         }
                     } else {
-                        viewModel.showMessage("Please select or enter a food item.")
+                        val msg = if (strings.language == com.example.ui.i18n.AppLanguage.HINDI) {
+                            "कृपया कोई भोजन चुनें या नाम दर्ज करें।"
+                        } else {
+                            "Please select or enter a food item."
+                        }
+                        viewModel.showMessage(msg)
                     }
                 },
                 modifier = Modifier.testTag("btn_confirm_log_meal")

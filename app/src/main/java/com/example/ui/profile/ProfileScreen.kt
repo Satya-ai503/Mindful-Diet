@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material3.FilterChipDefaults
@@ -108,6 +109,8 @@ fun ProfileScreen(viewModel: MainViewModel) {
     var feedbackInitialTab by remember { mutableIntStateOf(0) }
     var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
     var showTermsOfServiceDialog by remember { mutableStateOf(false) }
+    var showOmniVoiceKeyDialog by remember { mutableStateOf(false) }
+    var omniVoiceKeyInput by remember { mutableStateOf(viewModel.getEffectiveOmniVoiceApiKey()) }
 
     // Password change fields
     var oldPass by remember { mutableStateOf("") }
@@ -446,6 +449,35 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         Icon(Icons.Default.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(strings.runCompleteSetupWizard)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = {
+                        omniVoiceKeyInput = viewModel.getEffectiveOmniVoiceApiKey()
+                        showOmniVoiceKeyDialog = true
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("btn_manage_omni_voice_key")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(strings.omniVoiceKeyDialogTitle)
+                        }
+                        Text(
+                            text = viewModel.getOmniVoiceKeyDisplay(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -1531,6 +1563,55 @@ fun ProfileScreen(viewModel: MainViewModel) {
     if (showTermsOfServiceDialog) {
         TermsOfServiceDialog(
             onDismiss = { showTermsOfServiceDialog = false }
+        )
+    }
+
+    if (showOmniVoiceKeyDialog) {
+        AlertDialog(
+            onDismissRequest = { showOmniVoiceKeyDialog = false },
+            title = {
+                Text(
+                    text = strings.omniVoiceKeyDialogTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "${strings.omniVoiceKeyActive}: ${viewModel.getOmniVoiceKeyDisplay()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = omniVoiceKeyInput,
+                        onValueChange = { omniVoiceKeyInput = it },
+                        label = { Text(strings.omniVoiceKeyDialogTitle) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_profile_omni_voice_key")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (omniVoiceKeyInput.isNotBlank()) {
+                            viewModel.saveOmniVoiceApiKey(omniVoiceKeyInput)
+                        }
+                        showOmniVoiceKeyDialog = false
+                    },
+                    modifier = Modifier.testTag("btn_save_profile_omni_voice_key")
+                ) {
+                    Text(strings.omniVoiceSaveKey)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showOmniVoiceKeyDialog = false }) {
+                    Text(strings.cancel)
+                }
+            }
         )
     }
 }

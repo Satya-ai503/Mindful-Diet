@@ -1,0 +1,125 @@
+package com.example
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.entity.UserProfileEntity
+import com.example.domain.ai.AiIngredientItem
+import com.example.domain.ai.AiRecipeProposal
+import com.example.domain.ai.DeterministicValidationEngine
+import com.example.domain.ai.VoiceAssistantManager
+import com.example.ui.MainViewModel
+import com.example.ui.ai.VoiceAssistantOverlay
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.EnglishStrings
+import com.example.ui.i18n.HindiStrings
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.MindfulDietTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class OmniVoiceRobolectricTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    @Test
+    fun mainActivityLaunchesWithoutCrash() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertNotNull(activity)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun voiceAssistantManagerHandlesUnavailableRecognizerGracefully() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = VoiceAssistantManager(context)
+
+        manager.startListening("en") { }
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertFalse(manager.isListening.value)
+        assertNotNull(manager.voiceError.value)
+
+        manager.clearError()
+        assertEquals(null, manager.voiceError.value)
+        manager.stopSpeaking()
+        manager.shutdown()
+    }
+
+    @Test
+    fun voiceAssistantOverlayRendersRecipeContextAndHindiStringsCleanly() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = MainViewModel(app)
+
+        val proposal = AiRecipeProposal(
+            name = "Moong Dal Khichdi",
+            description = "Comforting Ayurvedic one-pot meal",
+            ingredients = listOf(
+                AiIngredientItem(name = "Moong Dal", quantity = 100f, unit = "g"),
+                AiIngredientItem(name = "Ghee", quantity = 1f, unit = "tbsp")
+            ),
+            cookware = listOf("Pressure Cooker"),
+            instructions = listOf("Wash dal and rice", "Pressure cook with turmeric"),
+            prepTimeMinutes = 10,
+            cookTimeMinutes = 15,
+            servings = 2,
+            regionalCuisine = "North Indian",
+            spiceLevel = "Mild",
+            suggestedSubstitutions = emptyList()
+        )
+        val profile = UserProfileEntity(
+            userId = "test_omni_user",
+            dietaryPattern = "Vegetarian",
+            confirmedPantry = "Moong Dal,Rice,Ghee",
+            confirmedEquipment = "Pressure Cooker"
+        )
+        val recipe = DeterministicValidationEngine.validateRecipe(proposal, profile)
+
+        viewModel.setLanguage(AppLanguage.HINDI)
+        viewModel.openOmniVoiceForRecipe(recipe)
+
+        var dismissed = false
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides HindiStrings) {
+                MindfulDietTheme {
+                    VoiceAssistantOverlay(
+                        viewModel = viewModel,
+                        onDismiss = { dismissed = true }
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("omni_voice_overlay").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_omni_voice_mic").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("chip_omni_voice_prompt_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("input_omni_voice_text").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_close_omni_voice").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(true, dismissed)
+        // Verify Privacy Policy & Terms of Service remain in English even in Hindi mode
+        assertEquals("Privacy Policy", HindiStrings.privacyPolicyTitle)
+        assertEquals("Terms of Service", HindiStrings.termsOfServiceTitle)
+        assertEquals("Privacy Policy", EnglishStrings.privacyPolicyTitle)
+        assertEquals("Terms of Service", EnglishStrings.termsOfServiceTitle)
+    }
+}

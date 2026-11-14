@@ -67,6 +67,7 @@ import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -235,19 +236,24 @@ fun AiStudioScreen(
                     onAssess = { query -> viewModel.assessAiFoodFit(query) },
                     onReset = { viewModel.resetAiStates() }
                 )
-                1 -> RecipeGeneratorTab(
-                    state = recipeState,
-                    onGenerate = { mealType, time, spice ->
-                        viewModel.generateAiPersonalizedRecipes(mealType, time, spice)
-                    },
-                    onLogRecipe = { recipe, mealType ->
-                        viewModel.logAiRecipeToMeals(recipe, mealType)
-                    },
-                    onOpenOmniVoice = { recipe ->
-                        viewModel.openOmniVoiceForRecipe(recipe)
-                    },
-                    onReset = { viewModel.resetAiStates() }
-                )
+                1 -> {
+                    LaunchedEffect(Unit) {
+                        viewModel.ensureInitialPersonalizedRecipes()
+                    }
+                    RecipeGeneratorTab(
+                        state = recipeState,
+                        onGenerate = { mealType, time, spice ->
+                            viewModel.generateAiPersonalizedRecipes(mealType, time, spice)
+                        },
+                        onLogRecipe = { recipe, mealType ->
+                            viewModel.logAiRecipeToMeals(recipe, mealType)
+                        },
+                        onOpenOmniVoice = { recipe ->
+                            viewModel.openOmniVoiceForRecipe(recipe)
+                        },
+                        onReset = { viewModel.resetAiStates() }
+                    )
+                }
                 2 -> ConversationalGuidanceTab(
                     state = chatState,
                     onSendMessage = { prompt -> viewModel.sendConversationalQuery(prompt) },
@@ -635,7 +641,7 @@ private fun FoodFitResultCard(
             if (proposal.identifiedIngredients.isNotEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 Text(
-                    text = "Identified Components:",
+                    text = if (strings.language == AppLanguage.HINDI) "पहचाने गए घटक:" else "Identified Components:",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -821,12 +827,15 @@ private fun RecipeGeneratorTab(
                         )
                         Column {
                             Text(
-                                text = "Strict Pantry & Cookware Adherence",
+                                text = if (strings.language == AppLanguage.HINDI) "रसोई सामग्री एवं बर्तन के नियमों का सख्त पालन" else "Strict Pantry & Cookware Adherence",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "The generator respects your stocked ingredients and confirmed cookware, presenting compliant substitutions when needed.",
+                                text = if (strings.language == AppLanguage.HINDI)
+                                    "यह जनरेटर आपकी उपलब्ध सामग्री और बर्तनों के अनुसार व्यंजन बनाता है तथा आवश्यकतानुसार सुरक्षित विकल्प सुझाता है।"
+                                else
+                                    "The generator respects your stocked ingredients and confirmed cookware, presenting compliant substitutions when needed.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -854,12 +863,13 @@ private fun RecipeGeneratorTab(
                             modifier = Modifier.size(44.dp)
                         )
                         Text(
-                            text = "Synthesizing Recipes with Gemini 3.8 Flash...",
+                            text = if (strings.language == AppLanguage.HINDI) "जेमिनी 3.8 फ्लैश के साथ व्यंजन तैयार हो रहे हैं..." else "Synthesizing Recipes with Gemini 3.8 Flash...",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "Validating cookware, checking pantry items, and calculating ICMR macros.",
+                            text = if (strings.language == AppLanguage.HINDI) "बर्तन, रसोई सामग्री और आईसीएमआर पोषण मानकों की जांच जारी है।" else "Validating cookware, checking pantry items, and calculating ICMR macros.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -882,7 +892,7 @@ private fun RecipeGeneratorTab(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Recipe Generation Note",
+                            text = if (strings.language == AppLanguage.HINDI) "व्यंजन निर्माण सूचना" else "Recipe Generation Note",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onErrorContainer
@@ -904,14 +914,15 @@ private fun RecipeGeneratorTab(
             }
             is AiRecipeUiState.Success -> {
                 Text(
-                    text = "Generated Recipes (${state.recipes.size}):",
+                    text = if (strings.language == AppLanguage.HINDI) "तैयार व्यंजन (${state.recipes.size}):" else "Generated Recipes (${state.recipes.size}):",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
 
-                state.recipes.forEach { recipe ->
+                state.recipes.forEachIndexed { index, recipe ->
                     ValidatedRecipeCard(
                         recipe = recipe,
+                        initiallyExpanded = (index == 0),
                         onLog = { onLogRecipe(recipe, mealType) },
                         onOpenOmniVoice = { onOpenOmniVoice(recipe) }
                     )
@@ -925,11 +936,12 @@ private fun RecipeGeneratorTab(
 @Composable
 private fun ValidatedRecipeCard(
     recipe: ValidatedRecipe,
+    initiallyExpanded: Boolean = false,
     onLog: () -> Unit,
     onOpenOmniVoice: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember(recipe.recipeId) { mutableStateOf(initiallyExpanded) }
 
     val statusColor = when (recipe.validationStatus) {
         ValidationStatus.APPROVED -> Color(0xFF2E7D32)

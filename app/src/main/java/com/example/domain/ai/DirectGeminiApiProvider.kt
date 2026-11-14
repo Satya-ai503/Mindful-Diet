@@ -187,51 +187,57 @@ class DirectGeminiApiProvider(
             setRequestProperty("Accept", "application/json")
         }
 
-        val requestJson = JSONObject().apply {
-            val contentsArray = JSONArray().apply {
-                val partsArray = JSONArray().apply {
-                    put(JSONObject().apply { put("text", prompt) })
+        try {
+            val requestJson = JSONObject().apply {
+                val contentsArray = JSONArray().apply {
+                    val partsArray = JSONArray().apply {
+                        put(JSONObject().apply { put("text", prompt) })
+                    }
+                    put(JSONObject().apply { put("parts", partsArray) })
                 }
-                put(JSONObject().apply { put("parts", partsArray) })
-            }
-            put("contents", contentsArray)
+                put("contents", contentsArray)
 
-            val genConfig = JSONObject().apply {
-                put("temperature", if (isJson) GeminiConfigService.STRUCTURED_TEMPERATURE.toDouble() else GeminiConfigService.CONVERSATIONAL_TEMPERATURE.toDouble())
-                if (isJson) {
-                    put("responseMimeType", "application/json")
+                val genConfig = JSONObject().apply {
+                    put("temperature", if (isJson) GeminiConfigService.STRUCTURED_TEMPERATURE.toDouble() else GeminiConfigService.CONVERSATIONAL_TEMPERATURE.toDouble())
+                    if (isJson) {
+                        put("responseMimeType", "application/json")
+                    }
                 }
+                put("generationConfig", genConfig)
             }
-            put("generationConfig", genConfig)
-        }
 
-        val requestBytes = requestJson.toString().toByteArray(Charsets.UTF_8)
-        conn.outputStream.use { os ->
-            os.write(requestBytes)
-            os.flush()
-        }
+            val requestBytes = requestJson.toString().toByteArray(Charsets.UTF_8)
+            conn.outputStream.use { os ->
+                os.write(requestBytes)
+                os.flush()
+            }
 
-        val responseCode = conn.responseCode
-        if (responseCode in 200..299) {
-            val responseBody = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-            extractCandidateText(responseBody)
-        } else {
-            val errorBody = conn.errorStream?.let {
-                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() }
-            } ?: ""
-            Log.e(TAG, "Direct Gemini API Error ($responseCode): $errorBody")
-            val parsedMsg = try {
-                val errObj = JSONObject(errorBody).getJSONObject("error")
-                val msg = errObj.getString("message")
-                if (msg.contains("experiencing high demand", ignoreCase = true) || msg.contains("UNAVAILABLE", ignoreCase = true)) {
-                    "The AI service is experiencing high demand. Please retry in a few moments."
-                } else {
-                    msg
+            val responseCode = conn.responseCode
+            return@withContext if (responseCode in 200..299) {
+                val responseBody = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+                extractCandidateText(responseBody)
+            } else {
+                val errorBody = conn.errorStream?.let {
+                    BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() }
+                } ?: ""
+                Log.e(TAG, "Direct Gemini API Error ($responseCode): $errorBody")
+                val parsedMsg = try {
+                    val errObj = JSONObject(errorBody).getJSONObject("error")
+                    val msg = errObj.getString("message")
+                    if (msg.contains("experiencing high demand", ignoreCase = true) || msg.contains("UNAVAILABLE", ignoreCase = true)) {
+                        "The AI service is experiencing high demand. Please retry in a few moments."
+                    } else {
+                        msg
+                    }
+                } catch (_: Exception) {
+                    "HTTP $responseCode: $errorBody"
                 }
-            } catch (_: Exception) {
-                "HTTP $responseCode: $errorBody"
+                throw Exception("Gemini API Error ($responseCode): $parsedMsg")
             }
-            throw Exception("Gemini API Error ($responseCode): $parsedMsg")
+        } finally {
+            try {
+                conn.disconnect()
+            } catch (_: Exception) {}
         }
     }
 

@@ -329,6 +329,11 @@ interface AppStrings {
     val omniVoiceQuickAyurveda: String
     val omniVoiceQuickStepTip: String
     val omniVoiceWelcomeFmt: String
+    val omniVoiceKeyActive: String
+    val omniVoiceKeyConfigured: String
+    val omniVoiceKeyDialogTitle: String
+    val omniVoiceSaveKey: String
+    val omniVoiceEditKey: String
 }
 
 val EnglishStrings: AppStrings = object : AppStrings {
@@ -628,6 +633,11 @@ val EnglishStrings: AppStrings = object : AppStrings {
     override val omniVoiceQuickAyurveda = "Explain Ayurvedic benefits"
     override val omniVoiceQuickStepTip = "Tips for cooking this dish"
     override val omniVoiceWelcomeFmt = "Namaste! I am your Omni Voice Chef for %s. Tap the microphone and ask me about ingredient substitutions, cooking steps, or Ayurvedic balance!"
+    override val omniVoiceKeyActive = "Omni Voice Active"
+    override val omniVoiceKeyConfigured = "Omni Voice Key Enabled"
+    override val omniVoiceKeyDialogTitle = "Omni Voice API Key"
+    override val omniVoiceSaveKey = "Save Omni Voice Key"
+    override val omniVoiceEditKey = "Edit Key"
 }
 
 val HindiStrings: AppStrings = object : AppStrings {
@@ -927,6 +937,11 @@ val HindiStrings: AppStrings = object : AppStrings {
     override val omniVoiceQuickAyurveda = "इसके आयुर्वेदिक लाभ बताएं"
     override val omniVoiceQuickStepTip = "इसे पकाने के खास टिप्स"
     override val omniVoiceWelcomeFmt = "नमस्ते! मैं %s के लिए आपका ओम्नी वॉइस शेफ हूँ। माइक दबाएं और मुझसे सामग्री के विकल्प, पकाने की विधि या आयुर्वेदिक संतुलन के बारे में पूछें!"
+    override val omniVoiceKeyActive = "ओम्नी वॉइस सक्रिय"
+    override val omniVoiceKeyConfigured = "ओम्नी वॉइस की सक्रिय"
+    override val omniVoiceKeyDialogTitle = "ओम्नी वॉइस एपीआई की"
+    override val omniVoiceSaveKey = "ओम्नी वॉइस की सुरक्षित करें"
+    override val omniVoiceEditKey = "की बदलें"
 }
 
 val LocalAppStrings = compositionLocalOf { EnglishStrings }

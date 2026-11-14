@@ -749,7 +749,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isConfirmed = true
             )
             dietRepo.logMeal(mealLog)
-            showMessage("Added '${recipe.name}' to today's $mealType!")
+            refreshTodayData()
+            val msg = if (_currentLanguage.value == AppLanguage.HINDI) {
+                "'${recipe.name}' आज के भोजन में जोड़ा गया!"
+            } else {
+                "Added '${recipe.name}' to today's $mealType!"
+            }
+            showMessage(msg)
         }
     }
 
@@ -803,6 +809,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _omniVoiceState = MutableStateFlow(OmniVoiceUiState())
     val omniVoiceState: StateFlow<OmniVoiceUiState> = _omniVoiceState.asStateFlow()
+
+    fun ensureInitialPersonalizedRecipes() {
+        if (_recipeGenerationState.value is AiRecipeUiState.Idle) {
+            val profile = _currentUserProfile.value
+            val initialRecipes = aiOrchestrator.buildDeterministicPersonalizedRecipes(
+                profile = profile,
+                mealType = "Lunch",
+                maxTimeMinutes = 30,
+                spiceLevel = profile?.spiceLevel ?: "Medium"
+            )
+            if (initialRecipes.isNotEmpty()) {
+                _recipeGenerationState.value = AiRecipeUiState.Success(initialRecipes)
+            }
+        }
+    }
+
+    fun openOmniVoiceForRecipeEntity(recipeEntity: RecipeEntity) {
+        val profile = _currentUserProfile.value
+        val validated = AiOrchestrator.convertRecipeEntityToValidatedRecipe(recipeEntity, profile)
+        openOmniVoiceForRecipe(validated)
+    }
 
     fun openOmniVoiceForRecipe(recipe: ValidatedRecipe) {
         val lang = _currentLanguage.value
@@ -897,6 +924,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         voiceAssistantManager.stopSpeaking()
         voiceAssistantManager.clearError()
         _omniVoiceState.value = OmniVoiceUiState()
+    }
+
+    fun getEffectiveOmniVoiceApiKey(): String {
+        return com.example.domain.ai.OmniVoiceApiKeyManager.getEffectiveApiKey(getApplication())
+    }
+
+    fun getOmniVoiceKeyDisplay(): String {
+        return com.example.domain.ai.OmniVoiceApiKeyManager.getDisplayMaskedKey(getApplication())
+    }
+
+    fun saveOmniVoiceApiKey(key: String) {
+        com.example.domain.ai.OmniVoiceApiKeyManager.saveApiKey(getApplication(), key)
+        val msg = if (_currentLanguage.value == AppLanguage.HINDI) {
+            "ओम्नी वॉइस एपीआई कुंजी सफलतापूर्वक सहेजी गई"
+        } else {
+            "Omni Voice API key saved successfully"
+        }
+        _snackbarMessage.value = msg
+    }
+
+    fun clearOmniVoiceApiKey() {
+        com.example.domain.ai.OmniVoiceApiKeyManager.clearApiKey(getApplication())
+        val msg = if (_currentLanguage.value == AppLanguage.HINDI) {
+            "ओम्नी वॉइस एपीआई कुंजी हटाई गई"
+        } else {
+            "Omni Voice API key cleared"
+        }
+        _snackbarMessage.value = msg
     }
 
     override fun onCleared() {

@@ -17,13 +17,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Kitchen
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
@@ -62,6 +65,7 @@ import com.example.data.local.entity.FoodEntity
 import com.example.domain.FoodFitAssessment
 import com.example.domain.RecipeEvaluation
 import com.example.domain.RecipeRecommendationEngine
+import com.example.ui.ai.VoiceAssistantOverlay
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.AppLocalizer
 import com.example.ui.i18n.LocalAppStrings
@@ -569,6 +573,68 @@ fun MealsScreen(viewModel: MainViewModel) {
                             color = MaterialTheme.colorScheme.error
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Omni Voice Chef Interactive Voice Chat Card (Active inside Recipe Details)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                viewModel.openOmniVoiceForRecipeEntity(rec)
+                            }
+                            .testTag("btn_omni_voice_meals_recipe")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Mic,
+                                        contentDescription = strings.omniVoiceAskChefBtn,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = strings.omniVoiceAskChefBtn,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = strings.omniVoiceSubtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.Filled.GraphicEq,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -600,6 +666,14 @@ fun MealsScreen(viewModel: MainViewModel) {
                     Text(strings.close)
                 }
             }
+        )
+    }
+
+    val omniVoiceState by viewModel.omniVoiceState.collectAsState()
+    if (omniVoiceState.activeRecipe != null) {
+        VoiceAssistantOverlay(
+            viewModel = viewModel,
+            onDismiss = { viewModel.closeOmniVoice() }
         )
     }
 

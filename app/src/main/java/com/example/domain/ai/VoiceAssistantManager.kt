@@ -53,6 +53,7 @@ class VoiceAssistantManager(
     private var speechRecognizer: SpeechRecognizer? = null
     private var ttsEngine: TextToSpeech? = null
     private var isTtsInitialized = false
+    private val audioTrackLock = Any()
     private var activeAudioTrack: AudioTrack? = null
     private var activeSpeakJob: Job? = null
 
@@ -113,6 +114,14 @@ class VoiceAssistantManager(
         _voiceError.value = null
     }
 
+    fun isOmniVoiceReady(): Boolean {
+        return OmniVoiceApiKeyManager.isAssistantEnabled(context)
+    }
+
+    fun getOmniVoiceMaskedKey(): String {
+        return OmniVoiceApiKeyManager.getDisplayMaskedKey(context)
+    }
+
     /**
      * Starts listening for voice input in English ("en-IN") or Hindi ("hi-IN").
      */
@@ -127,8 +136,19 @@ class VoiceAssistantManager(
 
         mainHandler.post {
             try {
+                val appContext = context.applicationContext
+                if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
+                    _isListening.value = false
+                    _voiceError.value = if (languageCode == "hi") {
+                        "इस डिवाइस पर वॉइस पहचान उपलब्ध नहीं है। कृपया नीचे अपना प्रश्न टाइप करें या सुझाव चुनें।"
+                    } else {
+                        "Voice recognition service is unavailable on this device. Please use the quick voice chips or type below."
+                    }
+                    return@post
+                }
+
                 if (speechRecognizer == null) {
-                    speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context.applicationContext)
+                    speechRecognizer = SpeechRecognizer.createSpeechRecognizer(appContext)
                 }
 
                 val recognizer = speechRecognizer
@@ -177,6 +197,7 @@ class VoiceAssistantManager(
                         val errMsg = when (error) {
                             SpeechRecognizer.ERROR_AUDIO -> if (languageCode == "hi") "ऑडियो रिकॉर्डिंग में समस्या आई।" else "Audio recording error."
                             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> if (languageCode == "hi") "माइक्रोफ़ोन अनुमति आवश्यक है।" else "Microphone permission is required."
+                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> if (languageCode == "hi") "वॉइस सेवा अभी व्यस्त है। कृपया एक क्षण बाद पुनः प्रयास करें।" else "Voice recognizer is busy. Please tap the mic again in a moment."
                             SpeechRecognizer.ERROR_NO_MATCH -> if (languageCode == "hi") "आवाज़ स्पष्ट नहीं सुनाई दी। कृपया पुनः बोलें या नीचे दिए गए विकल्प चुनें।" else "Could not catch that clearly. Please tap the mic to speak again or tap a prompt."
                             SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> if (languageCode == "hi") "कोई आवाज़ नहीं मिली। फिर से प्रयास करें।" else "No speech detected. Tap the mic to try again."
                             else -> if (languageCode == "hi") "वॉइस इनपुट उपलब्ध नहीं हो सका। आप नीचे दिए गए प्रॉम्प्ट या टेक्स्ट का उपयोग कर सकते हैं।" else "Voice input unavailable on emulator/device. You can tap a voice prompt or type below."
@@ -276,6 +297,8 @@ class VoiceAssistantManager(
         text: String,
         languageCode: String
     ): Boolean = withContext(Dispatchers.IO) {
+        if (!OmniVoiceApiKeyManager.isAssistantEnabled(context)) return@withContext false
+        val omniVoiceKey = OmniVoiceApiKeyManager.getEffectiveApiKey(context)
         val apiKey = GeminiApiKeyManager.getEffectiveApiKey(context)
         if (apiKey.isBlank()) return@withContext false
 
@@ -286,72 +309,90 @@ class VoiceAssistantManager(
             readTimeout = 15_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            if (omniVoiceKey.isNotBlank()) {
+                setRequestProperty("X-Omni-Voice-Key", omniVoiceKey)
+            }
         }
 
-        val voiceName = if (languageCode.lowercase() == "hi") "Aoede" else "Kore"
-        val requestJson = JSONObject().apply {
-            put(
-                "contents",
-                JSONArray().put(
-                    JSONObject().put(
-                        "parts",
-                        JSONArray().put(JSONObject().put("text", text))
-                    )
-                )
-            )
-            put(
-                "generationConfig",
-                JSONObject().apply {
-                    put("responseModalities", JSONArray().put("AUDIO"))
-                    put(
-                        "speechConfig",
+        try {
+            val voiceName = if (languageCode.lowercase() == "hi") "Aoede" else "Kore"
+            val requestJson = JSONObject().apply {
+                put(
+                    "contents",
+                    JSONArray().put(
                         JSONObject().put(
-                            "voiceConfig",
-                            JSONObject().put(
-                                "prebuiltVoiceConfig",
-                                JSONObject().put("voiceName", voiceName)
-                            )
+                            "parts",
+                            JSONArray().put(JSONObject().put("text", text))
                         )
                     )
-                }
-            )
+                )
+                put(
+                    "generationConfig",
+                    JSONObject().apply {
+                        put("responseModalities", JSONArray().put("AUDIO"))
+                        put(
+                            "speechConfig",
+                            JSONObject().put(
+                                "voiceConfig",
+                                JSONObject().put(
+                                    "prebuiltVoiceConfig",
+                                    JSONObject().put("voiceName", voiceName)
+                                )
+                            )
+                        )
+                    }
+                )
+            }
+
+            conn.outputStream.use { os ->
+                os.write(requestJson.toString().toByteArray(Charsets.UTF_8))
+                os.flush()
+            }
+
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val errBody = conn.errorStream?.let { stream ->
+                    BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+                }.orEmpty()
+                Log.w(TAG, "Gemini TTS HTTP $code fallback triggered: $errBody")
+                return@withContext false
+            }
+
+            val responseBody = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+            val json = JSONObject(responseBody)
+            val candidates = json.optJSONArray("candidates") ?: return@withContext false
+            if (candidates.length() == 0) return@withContext false
+            val parts = candidates.getJSONObject(0)
+                .optJSONObject("content")
+                ?.optJSONArray("parts") ?: return@withContext false
+            if (parts.length() == 0) return@withContext false
+
+            val inlineData = parts.getJSONObject(0).optJSONObject("inlineData") ?: return@withContext false
+            val base64Audio = inlineData.optString("data", "")
+            if (base64Audio.isBlank()) return@withContext false
+
+            val pcmBytes = Base64.decode(base64Audio, Base64.DEFAULT)
+            if (pcmBytes.isEmpty()) return@withContext false
+
+            playPcmAudio(pcmBytes)
+        } finally {
+            try {
+                conn.disconnect()
+            } catch (_: Exception) {}
         }
-
-        conn.outputStream.use { os ->
-            os.write(requestJson.toString().toByteArray(Charsets.UTF_8))
-            os.flush()
-        }
-
-        if (conn.responseCode !in 200..299) {
-            return@withContext false
-        }
-
-        val responseBody = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-        val json = JSONObject(responseBody)
-        val candidates = json.optJSONArray("candidates") ?: return@withContext false
-        if (candidates.length() == 0) return@withContext false
-        val parts = candidates.getJSONObject(0)
-            .optJSONObject("content")
-            ?.optJSONArray("parts") ?: return@withContext false
-        if (parts.length() == 0) return@withContext false
-
-        val inlineData = parts.getJSONObject(0).optJSONObject("inlineData") ?: return@withContext false
-        val base64Audio = inlineData.optString("data", "")
-        if (base64Audio.isBlank()) return@withContext false
-
-        val pcmBytes = Base64.decode(base64Audio, Base64.DEFAULT)
-        if (pcmBytes.isEmpty()) return@withContext false
-
-        playPcmAudio(pcmBytes)
-        true
     }
 
-    private suspend fun playPcmAudio(pcmBytes: ByteArray) = withContext(Dispatchers.IO) {
-        val minBufSize = AudioTrack.getMinBufferSize(
+    private suspend fun playPcmAudio(pcmBytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
+        val hwMinBuffer = AudioTrack.getMinBufferSize(
             SAMPLE_RATE_HZ,
             AudioFormat.CHANNEL_OUT_MONO,
             AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(pcmBytes.size.coerceAtMost(32768))
+        )
+        if (hwMinBuffer <= 0) {
+            Log.w(TAG, "AudioTrack.getMinBufferSize returned invalid value: $hwMinBuffer")
+            return@withContext false
+        }
+        val bufferSize = hwMinBuffer.coerceAtLeast(pcmBytes.size.coerceAtMost(32768))
 
         val audioTrack = AudioTrack.Builder()
             .setAudioAttributes(
@@ -367,11 +408,20 @@ class VoiceAssistantManager(
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
             )
-            .setBufferSizeInBytes(minBufSize)
+            .setBufferSizeInBytes(bufferSize)
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
 
-        activeAudioTrack = audioTrack
+        if (audioTrack.state != AudioTrack.STATE_INITIALIZED) {
+            try {
+                audioTrack.release()
+            } catch (_: Exception) {}
+            return@withContext false
+        }
+
+        synchronized(audioTrackLock) {
+            activeAudioTrack = audioTrack
+        }
         try {
             _isSpeaking.value = true
             audioTrack.play()
@@ -383,14 +433,19 @@ class VoiceAssistantManager(
                 if (written <= 0) break
                 offset += written
             }
-            audioTrack.stop()
+            if (audioTrack.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                audioTrack.stop()
+            }
+            true
         } finally {
+            synchronized(audioTrackLock) {
+                if (activeAudioTrack === audioTrack) {
+                    activeAudioTrack = null
+                }
+            }
             try {
                 audioTrack.release()
             } catch (_: Exception) {}
-            if (activeAudioTrack === audioTrack) {
-                activeAudioTrack = null
-            }
             _isSpeaking.value = false
         }
     }
@@ -426,12 +481,17 @@ class VoiceAssistantManager(
         activeSpeakJob?.cancel()
         activeSpeakJob = null
         _isSpeaking.value = false
-        try {
-            activeAudioTrack?.pause()
-            activeAudioTrack?.flush()
-            activeAudioTrack?.release()
-        } catch (_: Exception) {}
-        activeAudioTrack = null
+        synchronized(audioTrackLock) {
+            try {
+                val track = activeAudioTrack
+                if (track != null && track.state == AudioTrack.STATE_INITIALIZED) {
+                    if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                        track.pause()
+                    }
+                    track.flush()
+                }
+            } catch (_: Exception) {}
+        }
 
         mainHandler.post {
             try {
