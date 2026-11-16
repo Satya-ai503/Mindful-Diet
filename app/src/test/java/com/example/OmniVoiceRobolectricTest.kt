@@ -148,4 +148,29 @@ class OmniVoiceRobolectricTest {
         assertNotNull(updatedState.lastSpokenResponse)
         viewModel.closeOmniVoice()
     }
+
+    @Test
+    fun omniVoiceNeverAutoSubmitsQuestionsWhenUserHasNotSpoken() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = MainViewModel(app)
+
+        viewModel.setLanguage(AppLanguage.ENGLISH)
+        viewModel.openGeneralOmniVoice(startListeningImmediately = false)
+
+        // Verify opening Omni Voice does not auto-start listening or speaking
+        assertFalse(viewModel.voiceAssistantManager.isListening.value)
+        assertFalse(viewModel.voiceAssistantManager.isSpeaking.value)
+        assertEquals(1, viewModel.omniVoiceState.value.messages.size)
+
+        // Trigger mic capture when no speech is present
+        viewModel.startOmniVoiceListening()
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        Thread.sleep(200)
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        // Ensure no automatic or fallback question was added to the conversation
+        assertEquals(1, viewModel.omniVoiceState.value.messages.size)
+        viewModel.closeOmniVoice()
+    }
 }
+

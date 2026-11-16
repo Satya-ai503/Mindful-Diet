@@ -167,19 +167,30 @@ class FirebaseAiLogicProvider : AiProvider {
         )
     }
 
+    private val transcriptionModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-2.5-flash",
+            generationConfig = generationConfig {
+                temperature = 0.0f
+            }
+        )
+    }
+
     /**
      * Transcribes spoken WAV audio bytes captured by Omni Voice using Firebase AI Logic multimodal input.
+     * Strictly returns null if the audio is silent or contains no clear human speech.
      */
     suspend fun transcribeAudioWav(wavBytes: ByteArray, languageCode: String): String? {
         if (wavBytes.size <= 44) return null
         val langHint = if (languageCode.equals("hi", ignoreCase = true)) {
-            "Hindi (हिन्दी) or Hinglish"
+            "Hindi (हिन्दी) or English"
         } else {
-            "English or Hinglish"
+            "English or Hindi"
         }
-        val promptText = "Listen to this user's voice recording in Mindful Diet ($langHint). " +
-            "Return ONLY the exact transcribed question or statement spoken by the user, with no extra commentary. " +
-            "If the audio is completely silent or unintelligible, return ONLY the word SILENT."
+        val promptText = "Listen to this audio recording ($langHint). " +
+            "Transcribe ONLY the exact words spoken by the human speaker. " +
+            "CRITICAL RULE: Do NOT invent, guess, or generate example questions. " +
+            "If there is silence, static, tone, or no clear human speech, return ONLY the exact word: SILENT"
 
         val inputContent = content {
             inlineData(wavBytes, "audio/wav")
@@ -189,17 +200,29 @@ class FirebaseAiLogicProvider : AiProvider {
         return try {
             withTimeout(12_000L) {
                 val res = try {
-                    liveConversationalModel.generateContent(inputContent).text
+                    transcriptionModel.generateContent(inputContent).text
                 } catch (_: Exception) {
-                    liveLiteConversationalModel.generateContent(inputContent).text
+                    try {
+                        liveConversationalModel.generateContent(inputContent).text
+                    } catch (_: Exception) {
+                        liveLiteConversationalModel.generateContent(inputContent).text
+                    }
                 }
                 val cleaned = res?.trim().orEmpty()
-                if (cleaned.isBlank() || cleaned.equals("SILENT", ignoreCase = true)) null else cleaned
+                if (
+                    cleaned.isBlank() ||
+                    cleaned.equals("SILENT", ignoreCase = true) ||
+                    cleaned.contains("SILENT", ignoreCase = true)
+                ) {
+                    null
+                } else {
+                    cleaned
+                }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Multimodal audio transcription fallback: ${e.message}")
+            Log.w(TAG, "Multimodal audio transcription failed: ${e.message}")
             null
         }
     }

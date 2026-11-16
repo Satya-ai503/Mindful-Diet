@@ -828,7 +828,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openGeneralOmniVoice(startListeningImmediately: Boolean = false) {
-        ensureInitialPersonalizedRecipes()
         val existingRecipe = _omniVoiceState.value.activeRecipe
             ?: (_recipeGenerationState.value as? AiRecipeUiState.Success)?.recipes?.firstOrNull()
             ?: aiOrchestrator.buildDeterministicPersonalizedRecipes(
@@ -836,7 +835,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ).firstOrNull()
             ?: return
 
-        openOmniVoiceForRecipe(existingRecipe, speakGreeting = !startListeningImmediately)
+        openOmniVoiceForRecipe(existingRecipe, speakGreeting = false)
         if (startListeningImmediately) {
             startOmniVoiceListening()
         }
@@ -845,13 +844,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openOmniVoiceForRecipeEntity(recipeEntity: RecipeEntity) {
         val profile = _currentUserProfile.value
         val validated = AiOrchestrator.convertRecipeEntityToValidatedRecipe(recipeEntity, profile)
-        openOmniVoiceForRecipe(validated)
+        openOmniVoiceForRecipe(validated, speakGreeting = false)
     }
 
-    fun openOmniVoiceForRecipe(recipe: ValidatedRecipe, speakGreeting: Boolean = true) {
+    fun openOmniVoiceForRecipe(recipe: ValidatedRecipe, speakGreeting: Boolean = false) {
         val lang = _currentLanguage.value
         val strings = if (lang == AppLanguage.HINDI) com.example.ui.i18n.HindiStrings else com.example.ui.i18n.EnglishStrings
         val greeting = String.format(strings.omniVoiceWelcomeFmt, recipe.name)
+        voiceAssistantManager.stopListening()
+        voiceAssistantManager.stopSpeaking()
+        voiceAssistantManager.clearError()
         _omniVoiceState.value = OmniVoiceUiState(
             activeRecipe = recipe,
             messages = listOf(ChatMessage(isFromUser = false, text = greeting)),
@@ -859,7 +861,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             lastSpokenResponse = greeting,
             errorMessage = null
         )
-        voiceAssistantManager.clearError()
         if (speakGreeting) {
             voiceAssistantManager.speak(greeting, lang.code, viewModelScope)
         }
@@ -920,26 +921,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startOmniVoiceListening() {
         val lang = _currentLanguage.value
-        val recipeName = _omniVoiceState.value.activeRecipe?.name ?: "this recipe"
-        val fallbackPrompts = if (lang == AppLanguage.HINDI) {
-            listOf(
-                "$recipeName को स्टेप-बाय-स्टेप कैसे पकाएं?",
-                "$recipeName में स्वस्थ सामग्री के विकल्प क्या हैं?",
-                "$recipeName के आयुर्वेदिक और पाचन लाभ क्या हैं?",
-                "$recipeName में प्रति सर्विंग कितनी कैलोरी और प्रोटीन है?"
-            )
-        } else {
-            listOf(
-                "How do I cook $recipeName step by step?",
-                "What are the healthiest ingredient substitutions for $recipeName?",
-                "What are the Ayurvedic digestion benefits of $recipeName?",
-                "How many calories and protein are in one serving of $recipeName?"
-            )
-        }
         voiceAssistantManager.startOmniVoiceCapture(
             languageCode = lang.code,
-            scope = viewModelScope,
-            fallbackPrompts = fallbackPrompts
+            scope = viewModelScope
         ) { transcript ->
             sendOmniVoiceRecipeQuery(transcript, autoSpeak = true)
         }

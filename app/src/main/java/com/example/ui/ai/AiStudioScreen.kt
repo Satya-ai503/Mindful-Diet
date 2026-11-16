@@ -161,7 +161,7 @@ fun AiStudioScreen(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier
-                            .clickable { viewModel.openGeneralOmniVoice(startListeningImmediately = true) }
+                            .clickable { viewModel.openGeneralOmniVoice(startListeningImmediately = false) }
                             .testTag("btn_ai_studio_header_omni_voice")
                     ) {
                         Row(
@@ -271,9 +271,6 @@ fun AiStudioScreen(
                     onReset = { viewModel.resetAiStates() }
                 )
                 1 -> {
-                    LaunchedEffect(Unit) {
-                        viewModel.ensureInitialPersonalizedRecipes()
-                    }
                     RecipeGeneratorTab(
                         state = recipeState,
                         onGenerate = { mealType, time, spice ->
@@ -291,7 +288,7 @@ fun AiStudioScreen(
                 2 -> ConversationalGuidanceTab(
                     state = chatState,
                     onSendMessage = { prompt -> viewModel.sendConversationalQuery(prompt) },
-                    onOpenOmniVoice = { viewModel.openGeneralOmniVoice(startListeningImmediately = true) },
+                    onOpenOmniVoice = { viewModel.openGeneralOmniVoice(startListeningImmediately = false) },
                     onClearChat = { viewModel.clearChatSession() }
                 )
             }

@@ -354,7 +354,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                             .size(42.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primary)
-                            .clickable { viewModel.openGeneralOmniVoice(startListeningImmediately = true) }
+                            .clickable { viewModel.openGeneralOmniVoice(startListeningImmediately = false) }
                             .testTag("btn_home_omni_voice_mic"),
                         contentAlignment = Alignment.Center
                     ) {
