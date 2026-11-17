@@ -228,7 +228,7 @@ class FirebaseAiLogicProvider : AiProvider {
         )
     }
 
-    // Multimodal Audio Transcription Models (Primary: Gemini 4 Argon -> Backup 1: Gemini 3.8 Flash -> Backup 2: Gemini 4 Hydrogen)
+    // Multimodal Audio Transcription Models (Primary: Gemini 4 Argon -> Backup 1: Gemini 3.8 Flash -> Backup 2: Gemini 4 Hydrogen -> Live Runtime)
     private val primaryTranscriptionModel by lazy {
         Firebase.ai.generativeModel(
             modelName = GeminiConfigService.PRIMARY_MODEL,
@@ -256,6 +256,57 @@ class FirebaseAiLogicProvider : AiProvider {
         )
     }
 
+    private val liveRuntimeTranscriptionModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-2.5-flash",
+            generationConfig = generationConfig {
+                temperature = 0.0f
+            }
+        )
+    }
+
+    private val liveRuntimeFoodFitModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-2.5-flash",
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = foodFitSchema
+                temperature = GeminiConfigService.STRUCTURED_TEMPERATURE
+            }
+        )
+    }
+
+    private val liveRuntimeRecipeModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-2.5-flash",
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = recipesListSchema
+                temperature = GeminiConfigService.STRUCTURED_TEMPERATURE
+            }
+        )
+    }
+
+    private val liveRuntimeConversationalModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-2.5-flash",
+            generationConfig = generationConfig {
+                temperature = GeminiConfigService.CONVERSATIONAL_TEMPERATURE
+            }
+        )
+    }
+
+    private val liveRuntimeMealNutritionModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-2.5-flash",
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = mealNutritionSchema
+                temperature = GeminiConfigService.STRUCTURED_TEMPERATURE
+            }
+        )
+    }
+
     /**
      * Transcribes spoken WAV audio bytes captured by Omni Voice using Firebase AI Logic multimodal input.
      * Strictly returns null if the audio is silent or contains no clear human speech.
@@ -278,14 +329,18 @@ class FirebaseAiLogicProvider : AiProvider {
         }
 
         return try {
-            withTimeout(12_000L) {
+            withTimeout(15_000L) {
                 val res = try {
                     primaryTranscriptionModel.generateContent(inputContent).text
                 } catch (_: Exception) {
                     try {
                         fallbackTranscriptionModel.generateContent(inputContent).text
                     } catch (_: Exception) {
-                        secondaryFallbackTranscriptionModel.generateContent(inputContent).text
+                        try {
+                            secondaryFallbackTranscriptionModel.generateContent(inputContent).text
+                        } catch (_: Exception) {
+                            liveRuntimeTranscriptionModel.generateContent(inputContent).text
+                        }
                     }
                 }
                 val cleaned = res?.trim().orEmpty()
@@ -331,7 +386,13 @@ class FirebaseAiLogicProvider : AiProvider {
             val responseText = tryPrimaryOrFallback(
                 primaryCall = { primaryFoodFitModel.generateContent(prompt).text },
                 fallbackCall = { fallbackFoodFitModel.generateContent(prompt).text },
-                secondaryFallbackCall = { secondaryFallbackFoodFitModel.generateContent(prompt).text },
+                secondaryFallbackCall = {
+                    try {
+                        secondaryFallbackFoodFitModel.generateContent(prompt).text
+                    } catch (_: Exception) {
+                        liveRuntimeFoodFitModel.generateContent(prompt).text
+                    }
+                },
                 taskName = "FoodFit"
             )
             AiJsonParsers.parseFoodFitJson(responseText ?: "", request.query)
@@ -363,7 +424,13 @@ class FirebaseAiLogicProvider : AiProvider {
             val responseText = tryPrimaryOrFallback(
                 primaryCall = { primaryRecipeModel.generateContent(prompt).text },
                 fallbackCall = { fallbackRecipeModel.generateContent(prompt).text },
-                secondaryFallbackCall = { secondaryFallbackRecipeModel.generateContent(prompt).text },
+                secondaryFallbackCall = {
+                    try {
+                        secondaryFallbackRecipeModel.generateContent(prompt).text
+                    } catch (_: Exception) {
+                        liveRuntimeRecipeModel.generateContent(prompt).text
+                    }
+                },
                 taskName = "RecipeGeneration"
             )
             AiJsonParsers.parseRecipesJson(responseText ?: "", count)
@@ -399,7 +466,13 @@ class FirebaseAiLogicProvider : AiProvider {
             val responseText = tryPrimaryOrFallback(
                 primaryCall = { conversationalModel.generateContent(chatPrompt).text },
                 fallbackCall = { fallbackConversationalModel.generateContent(chatPrompt).text },
-                secondaryFallbackCall = { secondaryFallbackConversationalModel.generateContent(chatPrompt).text },
+                secondaryFallbackCall = {
+                    try {
+                        secondaryFallbackConversationalModel.generateContent(chatPrompt).text
+                    } catch (_: Exception) {
+                        liveRuntimeConversationalModel.generateContent(chatPrompt).text
+                    }
+                },
                 taskName = "ConversationalGuidance"
             )
             if (!responseText.isNullOrBlank()) {
@@ -427,7 +500,13 @@ class FirebaseAiLogicProvider : AiProvider {
             val responseText = tryPrimaryOrFallback(
                 primaryCall = { primaryMealNutritionModel.generateContent(prompt).text },
                 fallbackCall = { fallbackMealNutritionModel.generateContent(prompt).text },
-                secondaryFallbackCall = { secondaryFallbackMealNutritionModel.generateContent(prompt).text },
+                secondaryFallbackCall = {
+                    try {
+                        secondaryFallbackMealNutritionModel.generateContent(prompt).text
+                    } catch (_: Exception) {
+                        liveRuntimeMealNutritionModel.generateContent(prompt).text
+                    }
+                },
                 taskName = "MealNutritionEstimation"
             )
             AiJsonParsers.parseMealNutritionJson(responseText ?: "", mealName)
@@ -486,4 +565,5 @@ class FirebaseAiLogicProvider : AiProvider {
         }
     }
 }
+
 

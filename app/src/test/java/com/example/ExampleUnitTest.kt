@@ -654,6 +654,42 @@ class ExampleUnitTest {
         assertNotNull(parsed)
         assertEquals(220.0f, parsed!!.caloriesPer100g, 0.01f)
     }
+
+    @Test
+    fun testFoodFitResilienceWhenCloudProvidersFail() = kotlinx.coroutines.runBlocking {
+        val failingProvider = object : com.example.domain.ai.AiProvider {
+            override suspend fun proposeFoodFit(request: com.example.domain.ai.AiFoodFitRequest): Result<com.example.domain.ai.AiFoodFitProposal> {
+                return Result.failure(Exception("Gemini API Error (400): API key not valid. Please pass a valid API key."))
+            }
+            override suspend fun proposeRecipes(promptContext: String, count: Int): Result<List<com.example.domain.ai.AiRecipeProposal>> {
+                return Result.failure(Exception("Gemini API Error (400): API key not valid."))
+            }
+            override suspend fun sendConversationalMessage(history: List<com.example.domain.ai.ChatMessage>, prompt: String, context: String): Result<String> {
+                return Result.failure(Exception("Gemini API Error (400): API key not valid."))
+            }
+        }
+
+        val orchestrator = com.example.domain.ai.AiOrchestrator(
+            context = null,
+            firebaseProvider = failingProvider,
+            directProvider = failingProvider
+        )
+
+        val vegProfile = UserProfileEntity(userId = "u_veg", dietaryPattern = "Vegetarian", allergies = "")
+        val biryaniVegResult = orchestrator.assessFoodFit("Chicken Biryani", vegProfile)
+        assertTrue(biryaniVegResult.isSuccess)
+        val (vegAssessment, vegProposal) = biryaniVegResult.getOrThrow()
+        assertEquals("Chicken Biryani", vegProposal.dishName)
+        assertEquals(FitVerdict.CHECK_FIRST, vegAssessment.verdict)
+        assertTrue(vegProposal.identifiedIngredients.any { it.contains("Chicken", ignoreCase = true) })
+
+        val omnivoreProfile = UserProfileEntity(userId = "u_omni", dietaryPattern = "Omnivore", allergies = "")
+        val biryaniOmniResult = orchestrator.assessFoodFit("Chicken Biryani", omnivoreProfile)
+        assertTrue(biryaniOmniResult.isSuccess)
+        val (omniAssessment, _) = biryaniOmniResult.getOrThrow()
+        assertEquals(FitVerdict.GOOD_FIT, omniAssessment.verdict)
+    }
 }
+
 
 
