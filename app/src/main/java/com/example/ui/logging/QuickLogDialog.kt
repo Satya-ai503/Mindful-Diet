@@ -1,5 +1,6 @@
 package com.example.ui.logging
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,8 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,25 +26,32 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,19 +60,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.FoodEntity
+import com.example.domain.CalculatedNutrition
 import com.example.domain.NutritionCalculator
+import com.example.domain.ai.AiMealNutritionEstimate
 import com.example.ui.MainViewModel
-import com.example.ui.components.MacroPill
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.MindfulTerracotta
 import com.example.ui.theme.MindfulTurmeric
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -76,7 +90,7 @@ fun QuickLogDialog(viewModel: MainViewModel) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
     val categories = listOf("All", "Grain", "Dal/Pulse", "Vegetable/Sabzi", "Dairy", "Breakfast", "Snack", "Other")
-    var logModeTab by remember { mutableIntStateOf(0) } // 0 = From Database, 1 = Manual Entry
+    var logModeTab by remember { mutableIntStateOf(0) } // 0 = Food Database, 1 = Manual Custom Entry
 
     val filteredFoods = remember(allFoods, searchQuery, selectedCategory) {
         allFoods.filter { food ->
@@ -89,27 +103,50 @@ fun QuickLogDialog(viewModel: MainViewModel) {
         }
     }
 
-    // Portion inputs
+    // Unified Quantity & Unit state
     var portionQuantity by remember { mutableStateOf("1") }
-    val householdUnits = listOf("Katori", "Roti", "Piece", "Cup", "Spoon", "Gram")
+    val unitOptions = NutritionCalculator.STANDARD_UNIT_OPTIONS
     var selectedUnit by remember { mutableStateOf("Katori") }
 
-    // Manual custom inputs
+    // Manual Custom Entry meal name & AI nutrition calculation state
     var customFoodName by remember { mutableStateOf("") }
-    var customCalories by remember { mutableStateOf("") }
-    var customProtein by remember { mutableStateOf("") }
-    var customCarbs by remember { mutableStateOf("") }
-    var customFat by remember { mutableStateOf("") }
-    var customFiber by remember { mutableStateOf("") }
+    var aiEstimate by remember { mutableStateOf<AiMealNutritionEstimate?>(null) }
+    var isCalculatingAi by remember { mutableStateOf(false) }
 
-    val qtyFloat = portionQuantity.toFloatOrNull() ?: 1f
+    val qtyFloat = portionQuantity.toFloatOrNull()?.coerceAtLeast(0.1f) ?: 1f
 
-    // Live calculated nutrition
-    val liveNutrition = remember(selectedFood, qtyFloat, selectedUnit) {
-        if (selectedFood != null) {
-            NutritionCalculator.calculateNutrition(selectedFood!!, qtyFloat, selectedUnit)
-        } else {
+    // Automatically calculate per-100g nutrition via AI whenever the user enters or changes a custom meal name
+    LaunchedEffect(customFoodName, allFoods) {
+        val trimmed = customFoodName.trim()
+        if (trimmed.isBlank()) {
+            aiEstimate = null
+            isCalculatingAi = false
+            return@LaunchedEffect
+        }
+        // Provide instant ICMR-grounded estimate immediately, then refine via Gemini AI
+        aiEstimate = NutritionCalculator.estimateBaselineMealNutrition(trimmed, allFoods)
+        isCalculatingAi = true
+        delay(350L)
+        val cloudEstimate = viewModel.estimateCustomMealNutrition(trimmed)
+        aiEstimate = cloudEstimate
+        isCalculatingAi = false
+    }
+
+    // Live calculated nutrition for Food Database tab
+    val databaseLiveNutrition = remember(selectedFood, qtyFloat, selectedUnit) {
+        selectedFood?.let { food ->
+            NutritionCalculator.calculateNutrition(food, qtyFloat, selectedUnit)
+        }
+    }
+
+    // Live calculated nutrition for Manual Custom Entry tab (scaled dynamically by quantity & unit)
+    val customLiveNutrition = remember(aiEstimate, customFoodName, qtyFloat, selectedUnit, allFoods) {
+        val trimmed = customFoodName.trim()
+        if (trimmed.isBlank()) {
             null
+        } else {
+            val est = aiEstimate ?: NutritionCalculator.estimateBaselineMealNutrition(trimmed, allFoods)
+            NutritionCalculator.calculateFromEstimate(est, qtyFloat, selectedUnit)
         }
     }
 
@@ -130,11 +167,9 @@ fun QuickLogDialog(viewModel: MainViewModel) {
         text = {
             if (logModeTab == 0 && selectedFood == null) {
                 // FOOD DATABASE SEARCH & SELECTION
-                // Non-scroll parent column so LazyColumn receives full touch/scroll gestures
                 Column(
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    // Meal Type selector
                     Text(strings.selectMealType, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -158,7 +193,6 @@ fun QuickLogDialog(viewModel: MainViewModel) {
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    // Mode Tabs
                     TabRow(
                         selectedTabIndex = logModeTab,
                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -179,7 +213,6 @@ fun QuickLogDialog(viewModel: MainViewModel) {
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Search food input with clear button
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
@@ -200,7 +233,6 @@ fun QuickLogDialog(viewModel: MainViewModel) {
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    // Category Filter Chips
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(vertical = 2.dp)
@@ -256,7 +288,7 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                         }
                     } else {
                         Text(
-                            text = if (strings.language == com.example.ui.i18n.AppLanguage.HINDI)
+                            text = if (strings.language == AppLanguage.HINDI)
                                 "${filteredFoods.size} आइटम दिखाए जा रहे हैं • चुनने के लिए टैप करें"
                             else
                                 "Showing ${filteredFoods.size} items • Tap to select",
@@ -281,7 +313,7 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                                         .fillMaxWidth()
                                         .clickable {
                                             selectedFood = food
-                                            selectedUnit = food.defaultUnit
+                                            selectedUnit = food.defaultUnit.ifBlank { "Katori" }
                                         }
                                         .testTag("item_food_${food.foodId}")
                                 ) {
@@ -312,14 +344,13 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                     }
                 }
             } else {
-                // PORTION CONFIRMATION OR MANUAL CUSTOM ENTRY
-                // Scrollable container for smaller devices and soft keyboards
+                // PORTION CONFIRMATION OR MANUAL CUSTOM ENTRY WITH AI NUTRITION CALCULATION
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                 ) {
-                    // Meal Type selector
+                    // Meal Category selector
                     Text(strings.selectMealType, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -362,10 +393,10 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     if (logModeTab == 0 && selectedFood != null) {
-                        // SELECTED FOOD CARD
+                        // SELECTED DATABASE FOOD CARD
                         Card(
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
@@ -398,168 +429,139 @@ fun QuickLogDialog(viewModel: MainViewModel) {
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // PORTION CONTROLS (HOUSEHOLD MEASURES)
-                        Text(strings.portionQuantityMeasurement, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-                        Spacer(modifier = Modifier.height(4.dp))
+                        // MERGED QUANTITY & UNIT DROPDOWN
+                        MergedQuantityAndUnitSelector(
+                            quantity = portionQuantity,
+                            onQuantityChange = { portionQuantity = it },
+                            selectedUnit = selectedUnit,
+                            unitOptions = unitOptions,
+                            onUnitSelected = { selectedUnit = it },
+                            isHindi = strings.language == AppLanguage.HINDI
+                        )
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    val current = portionQuantity.toFloatOrNull() ?: 1f
-                                    if (current > 0.5f) portionQuantity = "${current - 0.5f}".removeSuffix(".0")
-                                },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(Icons.Default.Remove, contentDescription = "Decrease portion")
-                            }
-
-                            OutlinedTextField(
-                                value = portionQuantity,
-                                onValueChange = { portionQuantity = it },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                singleLine = true,
-                                modifier = Modifier.width(90.dp).testTag("input_portion_quantity")
+                        // CALCULATED NUTRITION RESULT FOR SELECTED MEAL
+                        if (databaseLiveNutrition != null) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            CalculatedMealNutritionCard(
+                                mealTitle = selectedFood!!.name,
+                                quantity = portionQuantity.ifBlank { "1" },
+                                unit = selectedUnit,
+                                nutrition = databaseLiveNutrition,
+                                isAiCalculating = false,
+                                isHindi = strings.language == AppLanguage.HINDI
                             )
-
-                            IconButton(
-                                onClick = {
-                                    val current = portionQuantity.toFloatOrNull() ?: 1f
-                                    portionQuantity = "${current + 0.5f}".removeSuffix(".0")
-                                },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = "Increase portion")
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            householdUnits.forEach { unit ->
-                                FilterChip(
-                                    selected = selectedUnit.equals(unit, ignoreCase = true),
-                                    onClick = { selectedUnit = unit },
-                                    label = { Text(unit, fontSize = 11.sp) }
-                                )
-                            }
-                        }
-
-                        // LIVE NUTRITION RECALCULATION
-                        if (liveNutrition != null) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Card(
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(
-                                        text = "${strings.estimatedNutritionFor} ${portionQuantity} ${selectedUnit} (${liveNutrition.calculatedGrams.toInt()}g):",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        MacroPill(
-                                            label = strings.calories,
-                                            value = if (liveNutrition.calories != null) "${liveNutrition.calories.toInt()} kcal" else strings.unknown,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        MacroPill(
-                                            label = strings.protein,
-                                            value = if (liveNutrition.protein != null) "${liveNutrition.protein}g" else strings.unknown,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        MacroPill(
-                                            label = strings.carbs,
-                                            value = if (liveNutrition.carbs != null) "${liveNutrition.carbs}g" else strings.unknown,
-                                            color = MindfulTurmeric
-                                        )
-                                        MacroPill(
-                                            label = strings.fat,
-                                            value = if (liveNutrition.fat != null) "${liveNutrition.fat}g" else strings.unknown,
-                                            color = MindfulTerracotta
-                                        )
-                                    }
-                                }
-                            }
                         }
                     } else {
-                        // MANUAL CUSTOM ENTRY
+                        // MANUAL CUSTOM ENTRY (MEAL + MERGED QUANTITY & UNIT DROPDOWN -> AI CALCULATES MACROS)
                         OutlinedTextField(
                             value = customFoodName,
                             onValueChange = { customFoodName = it },
                             label = { Text(strings.mealOrDishName) },
+                            placeholder = {
+                                Text(
+                                    if (strings.language == AppLanguage.HINDI) "जैसे: दाल तड़का, पनीर टिक्का, मसाला डोसा..."
+                                    else "e.g., Dal Tadka, Paneer Tikka, Masala Dosa..."
+                                )
+                            },
+                            trailingIcon = {
+                                if (customFoodName.isNotEmpty()) {
+                                    IconButton(onClick = { customFoodName = "" }) {
+                                        Icon(Icons.Default.Close, contentDescription = "Clear")
+                                    }
+                                }
+                            },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag("input_custom_food_name")
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_custom_food_name")
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        // Quick Dish Suggestions
+                        val quickMeals = if (strings.language == AppLanguage.HINDI) {
+                            listOf("दाल तड़का", "रोटी", "पनीर भुर्जी", "मसाला डोसा", "पोहा", "राजमा चावल")
+                        } else {
+                            listOf("Dal Tadka", "Roti", "Paneer Bhurji", "Masala Dosa", "Poha", "Rajma Chawal")
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            OutlinedTextField(
-                                value = portionQuantity,
-                                onValueChange = { portionQuantity = it },
-                                label = { Text(strings.qtyLabel) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = selectedUnit,
-                                onValueChange = { selectedUnit = it },
-                                label = { Text(strings.unitLabel) },
-                                modifier = Modifier.weight(1.5f)
-                            )
+                            quickMeals.forEach { dish ->
+                                FilterChip(
+                                    selected = customFoodName.equals(dish, ignoreCase = true),
+                                    onClick = {
+                                        customFoodName = dish
+                                        if (dish.contains("Roti", ignoreCase = true) || dish.contains("रोटी")) {
+                                            selectedUnit = "Roti"
+                                        } else if (dish.contains("Dosa", ignoreCase = true) || dish.contains("डोसा")) {
+                                            selectedUnit = "Piece"
+                                        } else {
+                                            selectedUnit = "Katori"
+                                        }
+                                    },
+                                    label = { Text(dish, fontSize = 11.sp) }
+                                )
+                            }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = customCalories,
-                                onValueChange = { customCalories = it },
-                                label = { Text(strings.caloriesKcalLabel) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = customProtein,
-                                onValueChange = { customProtein = it },
-                                label = { Text(strings.proteinGLabel) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        // MERGED QUANTITY & UNIT DROPDOWN
+                        MergedQuantityAndUnitSelector(
+                            quantity = portionQuantity,
+                            onQuantityChange = { portionQuantity = it },
+                            selectedUnit = selectedUnit,
+                            unitOptions = unitOptions,
+                            onUnitSelected = { selectedUnit = it },
+                            isHindi = strings.language == AppLanguage.HINDI
+                        )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = customCarbs,
-                                onValueChange = { customCarbs = it },
-                                label = { Text(strings.carbsGLabel) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.weight(1f)
+                        // AI CALCULATED RESULT ACCORDING TO THE MEAL, QUANTITY, AND UNIT SELECTED
+                        if (customLiveNutrition != null) {
+                            CalculatedMealNutritionCard(
+                                mealTitle = customFoodName.trim(),
+                                quantity = portionQuantity.ifBlank { "1" },
+                                unit = selectedUnit,
+                                nutrition = customLiveNutrition,
+                                isAiCalculating = isCalculatingAi,
+                                isHindi = strings.language == AppLanguage.HINDI
                             )
-                            OutlinedTextField(
-                                value = customFat,
-                                onValueChange = { customFat = it },
-                                label = { Text(strings.fatGLabel) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.weight(1f)
-                            )
+                        } else {
+                            Card(
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = if (strings.language == AppLanguage.HINDI)
+                                            "भोजन का नाम, मात्रा और इकाई चुनें — एआई अपने आप कैलोरी, प्रोटीन, वसा और कार्ब्स की गणना करेगा।"
+                                        else
+                                            "Enter a meal, quantity, and unit above — AI will automatically calculate calories, protein, fat, and carbs.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -584,22 +586,23 @@ fun QuickLogDialog(viewModel: MainViewModel) {
                             viewModel.showQuickLogDialog.value = false
                         }
                     } else if (logModeTab == 1 && customFoodName.isNotBlank()) {
+                        val calc = customLiveNutrition
                         viewModel.logMealItem(
                             food = null,
-                            customName = customFoodName,
+                            customName = customFoodName.trim(),
                             portionQuantity = qtyFloat,
                             portionUnit = selectedUnit,
                             mealType = mealType,
-                            customCalories = customCalories.toFloatOrNull(),
-                            customProtein = customProtein.toFloatOrNull(),
-                            customCarbs = customCarbs.toFloatOrNull(),
-                            customFat = customFat.toFloatOrNull(),
-                            customFiber = customFiber.toFloatOrNull()
+                            customCalories = calc?.calories,
+                            customProtein = calc?.protein,
+                            customCarbs = calc?.carbs,
+                            customFat = calc?.fat,
+                            customFiber = calc?.fiber
                         ) {
                             viewModel.showQuickLogDialog.value = false
                         }
                     } else {
-                        val msg = if (strings.language == com.example.ui.i18n.AppLanguage.HINDI) {
+                        val msg = if (strings.language == AppLanguage.HINDI) {
                             "कृपया कोई भोजन चुनें या नाम दर्ज करें।"
                         } else {
                             "Please select or enter a food item."
@@ -619,3 +622,344 @@ fun QuickLogDialog(viewModel: MainViewModel) {
         }
     )
 }
+
+/**
+ * Merged Quantity + Unit Dropdown selector so users can enter meal quantity and choose a unit
+ * from the dropdown in one unified control.
+ */
+@Composable
+private fun MergedQuantityAndUnitSelector(
+    quantity: String,
+    onQuantityChange: (String) -> Unit,
+    selectedUnit: String,
+    unitOptions: List<String>,
+    onUnitSelected: (String) -> Unit,
+    isHindi: Boolean
+) {
+    var unitMenuExpanded by remember { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = if (isHindi) "मात्रा और इकाई (Quantity & Unit)" else "Quantity & Unit",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("merged_quantity_unit_box")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Quantity Stepper + Input (Left side of merged field)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1.05f)
+                ) {
+                    IconButton(
+                        onClick = {
+                            val current = quantity.toFloatOrNull() ?: 1f
+                            if (current > 0.5f) {
+                                val next = current - 0.5f
+                                onQuantityChange(if (next % 1f == 0f) next.toInt().toString() else next.toString())
+                            }
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Remove,
+                            contentDescription = "Decrease quantity",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = quantity,
+                        onValueChange = { input ->
+                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d*$"))) {
+                                onQuantityChange(input)
+                            }
+                        },
+                        label = { Text(if (isHindi) "मात्रा" else "Qty", fontSize = 11.sp) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("input_portion_quantity")
+                    )
+
+                    IconButton(
+                        onClick = {
+                            val current = quantity.toFloatOrNull() ?: 1f
+                            val next = current + 0.5f
+                            onQuantityChange(if (next % 1f == 0f) next.toInt().toString() else next.toString())
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Increase quantity",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Vertical Divider merging Quantity and Unit Dropdown
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(vertical = 8.dp)
+                        .width(1.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
+
+                // Unit Dropdown Selector (Right side of merged field)
+                Box(
+                    modifier = Modifier
+                        .weight(1.15f)
+                        .padding(start = 8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { unitMenuExpanded = true }
+                            .testTag("dropdown_portion_unit")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isHindi) "इकाई (Unit)" else "Unit",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = selectedUnit,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = "Select Unit",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = unitMenuExpanded,
+                        onDismissRequest = { unitMenuExpanded = false }
+                    ) {
+                        unitOptions.forEach { unitOption ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = unitOption,
+                                        fontWeight = if (unitOption.equals(selectedUnit, ignoreCase = true)) {
+                                            FontWeight.Bold
+                                        } else {
+                                            FontWeight.Normal
+                                        }
+                                    )
+                                },
+                                onClick = {
+                                    onUnitSelected(unitOption)
+                                    unitMenuExpanded = false
+                                },
+                                modifier = Modifier.testTag("unit_option_$unitOption")
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Displays AI-calculated Calories, Protein, Fat, and Carbs scaled to the selected meal, quantity, and unit.
+ */
+@Composable
+private fun CalculatedMealNutritionCard(
+    mealTitle: String,
+    quantity: String,
+    unit: String,
+    nutrition: CalculatedNutrition,
+    isAiCalculating: Boolean,
+    isHindi: Boolean
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("card_ai_calculated_nutrition")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (isHindi)
+                            "$mealTitle • $quantity $unit (${nutrition.calculatedGrams.toInt()}g)"
+                        else
+                            "$mealTitle • $quantity $unit (${nutrition.calculatedGrams.toInt()}g)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (isAiCalculating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = if (isHindi) "एआई गणना" else "AI Calculated",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            // 2x2 Grid of Calculated Macros: Calories, Protein, Fat, Carbs
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CalculatedMacroBox(
+                    label = if (isHindi) "कैलोरी (Calories)" else "Calories",
+                    value = "${nutrition.calories?.toInt() ?: 0} kcal",
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("result_meal_calories")
+                )
+                CalculatedMacroBox(
+                    label = if (isHindi) "प्रोटीन (Protein)" else "Protein",
+                    value = "${nutrition.protein ?: 0f} g",
+                    accentColor = Color(0xFF2E7D32),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("result_meal_protein")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CalculatedMacroBox(
+                    label = if (isHindi) "वसा (Fat)" else "Fat",
+                    value = "${nutrition.fat ?: 0f} g",
+                    accentColor = MindfulTerracotta,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("result_meal_fat")
+                )
+                CalculatedMacroBox(
+                    label = if (isHindi) "कार्ब्स (Carbs)" else "Carbs",
+                    value = "${nutrition.carbs ?: 0f} g",
+                    accentColor = MindfulTurmeric,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("result_meal_carbs")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalculatedMacroBox(
+    label: String,
+    value: String,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.3f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = accentColor
+            )
+        }
+    }
+}
+

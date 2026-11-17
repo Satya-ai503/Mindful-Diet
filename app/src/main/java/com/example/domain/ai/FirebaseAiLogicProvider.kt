@@ -84,7 +84,21 @@ class FirebaseAiLogicProvider : AiProvider {
         )
     )
 
-    // Primary Generative Models (Gemini 3.8 Flash)
+    // 3. Meal Nutrition Calculation JSON Schema
+    private val mealNutritionSchema = Schema.obj(
+        properties = mapOf(
+            "mealName" to Schema.string(description = "Standard name of the meal or dish"),
+            "category" to Schema.string(description = "Category: Grain, Dal/Pulse, Vegetable/Sabzi, Dairy, Breakfast, Snack, Beverage, Dessert, or Main"),
+            "caloriesPer100g" to Schema.double(description = "Estimated calories (kcal) per 100g of prepared dish"),
+            "proteinPer100g" to Schema.double(description = "Estimated protein (grams) per 100g of prepared dish"),
+            "carbsPer100g" to Schema.double(description = "Estimated carbohydrates (grams) per 100g of prepared dish"),
+            "fatPer100g" to Schema.double(description = "Estimated fat (grams) per 100g of prepared dish"),
+            "fiberPer100g" to Schema.double(description = "Estimated dietary fiber (grams) per 100g of prepared dish"),
+            "gramsPerDefaultUnit" to Schema.double(description = "Typical weight in grams of 1 standard serving/piece/katori of this item")
+        )
+    )
+
+    // Primary Generative Models (Gemini 4 Argon)
     private val primaryFoodFitModel by lazy {
         Firebase.ai.generativeModel(
             modelName = GeminiConfigService.PRIMARY_MODEL,
@@ -107,7 +121,18 @@ class FirebaseAiLogicProvider : AiProvider {
         )
     }
 
-    // Fallback Generative Models (Gemini 3.5 Flash-Lite)
+    private val primaryMealNutritionModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = GeminiConfigService.PRIMARY_MODEL,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = mealNutritionSchema
+                temperature = GeminiConfigService.STRUCTURED_TEMPERATURE
+            }
+        )
+    }
+
+    // First Backup Generative Models (Gemini 3.8 Flash)
     private val fallbackFoodFitModel by lazy {
         Firebase.ai.generativeModel(
             modelName = GeminiConfigService.FALLBACK_MODEL,
@@ -130,7 +155,52 @@ class FirebaseAiLogicProvider : AiProvider {
         )
     }
 
-    // Conversational Guidance Models
+    private val fallbackMealNutritionModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = GeminiConfigService.FALLBACK_MODEL,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = mealNutritionSchema
+                temperature = GeminiConfigService.STRUCTURED_TEMPERATURE
+            }
+        )
+    }
+
+    // Second Backup Generative Models (Gemini 4 Hydrogen)
+    private val secondaryFallbackFoodFitModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = GeminiConfigService.SECONDARY_FALLBACK_MODEL,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = foodFitSchema
+                temperature = GeminiConfigService.STRUCTURED_TEMPERATURE
+            }
+        )
+    }
+
+    private val secondaryFallbackRecipeModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = GeminiConfigService.SECONDARY_FALLBACK_MODEL,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = recipesListSchema
+                temperature = GeminiConfigService.STRUCTURED_TEMPERATURE
+            }
+        )
+    }
+
+    private val secondaryFallbackMealNutritionModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = GeminiConfigService.SECONDARY_FALLBACK_MODEL,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = mealNutritionSchema
+                temperature = GeminiConfigService.STRUCTURED_TEMPERATURE
+            }
+        )
+    }
+
+    // Conversational Guidance Models (Primary: Gemini 4 Argon -> Backup 1: Gemini 3.8 Flash -> Backup 2: Gemini 4 Hydrogen)
     private val conversationalModel by lazy {
         Firebase.ai.generativeModel(
             modelName = GeminiConfigService.CONVERSATIONAL_MODEL,
@@ -149,27 +219,37 @@ class FirebaseAiLogicProvider : AiProvider {
         )
     }
 
-    private val liveConversationalModel by lazy {
+    private val secondaryFallbackConversationalModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-3-flash-preview",
+            modelName = GeminiConfigService.SECONDARY_FALLBACK_MODEL,
             generationConfig = generationConfig {
                 temperature = GeminiConfigService.CONVERSATIONAL_TEMPERATURE
             }
         )
     }
 
-    private val liveLiteConversationalModel by lazy {
+    // Multimodal Audio Transcription Models (Primary: Gemini 4 Argon -> Backup 1: Gemini 3.8 Flash -> Backup 2: Gemini 4 Hydrogen)
+    private val primaryTranscriptionModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.1-flash-lite-preview",
+            modelName = GeminiConfigService.PRIMARY_MODEL,
             generationConfig = generationConfig {
-                temperature = GeminiConfigService.CONVERSATIONAL_TEMPERATURE
+                temperature = 0.0f
             }
         )
     }
 
-    private val transcriptionModel by lazy {
+    private val fallbackTranscriptionModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-2.5-flash",
+            modelName = GeminiConfigService.FALLBACK_MODEL,
+            generationConfig = generationConfig {
+                temperature = 0.0f
+            }
+        )
+    }
+
+    private val secondaryFallbackTranscriptionModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = GeminiConfigService.SECONDARY_FALLBACK_MODEL,
             generationConfig = generationConfig {
                 temperature = 0.0f
             }
@@ -200,12 +280,12 @@ class FirebaseAiLogicProvider : AiProvider {
         return try {
             withTimeout(12_000L) {
                 val res = try {
-                    transcriptionModel.generateContent(inputContent).text
+                    primaryTranscriptionModel.generateContent(inputContent).text
                 } catch (_: Exception) {
                     try {
-                        liveConversationalModel.generateContent(inputContent).text
+                        fallbackTranscriptionModel.generateContent(inputContent).text
                     } catch (_: Exception) {
-                        liveLiteConversationalModel.generateContent(inputContent).text
+                        secondaryFallbackTranscriptionModel.generateContent(inputContent).text
                     }
                 }
                 val cleaned = res?.trim().orEmpty()
@@ -246,11 +326,12 @@ class FirebaseAiLogicProvider : AiProvider {
             appendLine("Break down the dish into its standard constituents, flag uncertain or variable ingredients, identify Ayurvedic dosha affinity, and propose mindful adjustments.")
         }
 
-        // Try primary model first, with automatic fallback to Gemini 3.5 Flash-Lite
+        // Try primary model (Gemini 4 Argon) first, with automatic fallback to Gemini 3.8 Flash and Gemini 4 Hydrogen
         return try {
             val responseText = tryPrimaryOrFallback(
                 primaryCall = { primaryFoodFitModel.generateContent(prompt).text },
                 fallbackCall = { fallbackFoodFitModel.generateContent(prompt).text },
+                secondaryFallbackCall = { secondaryFallbackFoodFitModel.generateContent(prompt).text },
                 taskName = "FoodFit"
             )
             AiJsonParsers.parseFoodFitJson(responseText ?: "", request.query)
@@ -282,6 +363,7 @@ class FirebaseAiLogicProvider : AiProvider {
             val responseText = tryPrimaryOrFallback(
                 primaryCall = { primaryRecipeModel.generateContent(prompt).text },
                 fallbackCall = { fallbackRecipeModel.generateContent(prompt).text },
+                secondaryFallbackCall = { secondaryFallbackRecipeModel.generateContent(prompt).text },
                 taskName = "RecipeGeneration"
             )
             AiJsonParsers.parseRecipesJson(responseText ?: "", count)
@@ -315,20 +397,9 @@ class FirebaseAiLogicProvider : AiProvider {
 
         return try {
             val responseText = tryPrimaryOrFallback(
-                primaryCall = {
-                    try {
-                        liveConversationalModel.generateContent(chatPrompt).text
-                    } catch (_: Exception) {
-                        conversationalModel.generateContent(chatPrompt).text
-                    }
-                },
-                fallbackCall = {
-                    try {
-                        liveLiteConversationalModel.generateContent(chatPrompt).text
-                    } catch (_: Exception) {
-                        fallbackConversationalModel.generateContent(chatPrompt).text
-                    }
-                },
+                primaryCall = { conversationalModel.generateContent(chatPrompt).text },
+                fallbackCall = { fallbackConversationalModel.generateContent(chatPrompt).text },
+                secondaryFallbackCall = { secondaryFallbackConversationalModel.generateContent(chatPrompt).text },
                 taskName = "ConversationalGuidance"
             )
             if (!responseText.isNullOrBlank()) {
@@ -344,30 +415,75 @@ class FirebaseAiLogicProvider : AiProvider {
         }
     }
 
+    override suspend fun estimateMealNutrition(mealName: String): Result<AiMealNutritionEstimate> {
+        val prompt = buildString {
+            appendLine("You are a clinical nutritionist and ICMR-NIN Indian food composition specialist for Mindful Diet.")
+            appendLine("Estimate accurate nutritional values per 100g of the following prepared meal or food item:")
+            appendLine("Meal/Dish: \"$mealName\"")
+            appendLine("Provide caloriesPer100g (kcal), proteinPer100g (g), carbsPer100g (g), fatPer100g (g), fiberPer100g (g), category, and gramsPerDefaultUnit.")
+        }
+
+        return try {
+            val responseText = tryPrimaryOrFallback(
+                primaryCall = { primaryMealNutritionModel.generateContent(prompt).text },
+                fallbackCall = { fallbackMealNutritionModel.generateContent(prompt).text },
+                secondaryFallbackCall = { secondaryFallbackMealNutritionModel.generateContent(prompt).text },
+                taskName = "MealNutritionEstimation"
+            )
+            AiJsonParsers.parseMealNutritionJson(responseText ?: "", mealName)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "All Gemini meal nutrition models failed", e)
+            Result.failure(e)
+        }
+    }
+
     /**
-     * Executes the primary Gemini call within timeout window; on failure, falls back to Gemini 3.5 Flash-Lite.
+     * Executes the primary Gemini 4 Argon call within timeout window; on failure, falls back to
+     * Gemini 3.8 Flash and then Gemini 4 Hydrogen.
      */
     private suspend fun tryPrimaryOrFallback(
         primaryCall: suspend () -> String?,
         fallbackCall: suspend () -> String?,
+        secondaryFallbackCall: suspend () -> String?,
         taskName: String
     ): String? {
         return try {
             withTimeout(GeminiConfigService.TIMEOUT_MILLIS) {
                 primaryCall()
             }
-        } catch (e: TimeoutCancellationException) {
-            Log.w(TAG, "$taskName timed out on ${GeminiConfigService.PRIMARY_MODEL}. Triggering fallback ${GeminiConfigService.FALLBACK_MODEL}...")
+        } catch (e: CancellationException) {
+            if (e !is TimeoutCancellationException) throw e
+            Log.w(TAG, "$taskName timed out on ${GeminiConfigService.PRIMARY_MODEL}. Triggering backup 1 (${GeminiConfigService.FALLBACK_MODEL})...")
+            tryBackupChain(fallbackCall, secondaryFallbackCall, taskName)
+        } catch (e: Exception) {
+            Log.w(TAG, "$taskName failed on ${GeminiConfigService.PRIMARY_MODEL}: ${e.message}. Triggering backup 1 (${GeminiConfigService.FALLBACK_MODEL})...")
+            tryBackupChain(fallbackCall, secondaryFallbackCall, taskName)
+        }
+    }
+
+    private suspend fun tryBackupChain(
+        fallbackCall: suspend () -> String?,
+        secondaryFallbackCall: suspend () -> String?,
+        taskName: String
+    ): String? {
+        return try {
             withTimeout(GeminiConfigService.TIMEOUT_MILLIS) {
                 fallbackCall()
             }
         } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "$taskName failed on ${GeminiConfigService.PRIMARY_MODEL}: ${e.message}. Triggering fallback ${GeminiConfigService.FALLBACK_MODEL}...")
+            if (e !is TimeoutCancellationException) throw e
+            Log.w(TAG, "$taskName timed out on ${GeminiConfigService.FALLBACK_MODEL}. Triggering backup 2 (${GeminiConfigService.SECONDARY_FALLBACK_MODEL})...")
             withTimeout(GeminiConfigService.TIMEOUT_MILLIS) {
-                fallbackCall()
+                secondaryFallbackCall()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "$taskName failed on ${GeminiConfigService.FALLBACK_MODEL}: ${e.message}. Triggering backup 2 (${GeminiConfigService.SECONDARY_FALLBACK_MODEL})...")
+            withTimeout(GeminiConfigService.TIMEOUT_MILLIS) {
+                secondaryFallbackCall()
             }
         }
     }
 }
+

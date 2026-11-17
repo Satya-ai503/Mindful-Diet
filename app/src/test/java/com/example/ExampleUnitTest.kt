@@ -209,9 +209,18 @@ class ExampleUnitTest {
 
     @Test
     fun testGeminiConfigServiceValues() {
-        assertEquals("gemini-3.8-flash", com.example.domain.ai.GeminiConfigService.PRIMARY_MODEL)
-        assertEquals("gemini-3.5-flash-lite", com.example.domain.ai.GeminiConfigService.FALLBACK_MODEL)
-        assertEquals("gemini-3.8-flash", com.example.domain.ai.GeminiConfigService.CONVERSATIONAL_MODEL)
+        assertEquals("gemini-4-argon", com.example.domain.ai.GeminiConfigService.PRIMARY_MODEL)
+        assertEquals("gemini-3.8-flash", com.example.domain.ai.GeminiConfigService.FALLBACK_MODEL)
+        assertEquals("gemini-4-hydrogen", com.example.domain.ai.GeminiConfigService.SECONDARY_FALLBACK_MODEL)
+        assertEquals(
+            listOf("gemini-3.8-flash", "gemini-4-hydrogen"),
+            com.example.domain.ai.GeminiConfigService.BACKUP_MODELS
+        )
+        assertEquals(
+            listOf("gemini-4-argon", "gemini-3.8-flash", "gemini-4-hydrogen"),
+            com.example.domain.ai.GeminiConfigService.MODEL_CHAIN
+        )
+        assertEquals("gemini-4-argon", com.example.domain.ai.GeminiConfigService.CONVERSATIONAL_MODEL)
         assertEquals(60_000L, com.example.domain.ai.GeminiConfigService.TIMEOUT_MILLIS)
     }
 
@@ -613,5 +622,38 @@ class ExampleUnitTest {
         assertTrue(hiAyurvedaReply.contains(firstRecipe.name))
         assertTrue(hiAyurvedaReply.contains("आयुर्वेद"))
     }
+
+    @Test
+    fun testAiMealNutritionCalculationByQuantityAndUnit() {
+        val units = NutritionCalculator.STANDARD_UNIT_OPTIONS
+        assertTrue(units.contains("Katori"))
+        assertTrue(units.contains("Roti"))
+        assertTrue(units.contains("Piece"))
+        assertTrue(units.contains("Cup"))
+        assertTrue(units.contains("Plate"))
+        assertTrue(units.contains("Gram (g)"))
+
+        val dalEstimate = NutritionCalculator.estimateBaselineMealNutrition("Dal Tadka")
+        val oneKatori = NutritionCalculator.calculateFromEstimate(dalEstimate, 1f, "Katori")
+        val twoKatori = NutritionCalculator.calculateFromEstimate(dalEstimate, 2f, "Katori")
+
+        assertNotNull(oneKatori.calories)
+        assertNotNull(oneKatori.protein)
+        assertNotNull(oneKatori.carbs)
+        assertNotNull(oneKatori.fat)
+        assertTrue(oneKatori.calories!! > 0f)
+        assertEquals(oneKatori.calories!! * 2f, twoKatori.calories!!, 0.5f)
+        assertEquals(oneKatori.protein!! * 2f, twoKatori.protein!!, 0.5f)
+        assertEquals(oneKatori.carbs!! * 2f, twoKatori.carbs!!, 0.5f)
+        assertEquals(oneKatori.fat!! * 2f, twoKatori.fat!!, 0.5f)
+
+        val parsed = com.example.domain.ai.AiJsonParsers.parseMealNutritionJson(
+            """{"mealName":"Paneer Tikka","category":"Dairy","caloriesPer100g":220.0,"proteinPer100g":14.0,"carbsPer100g":6.0,"fatPer100g":15.0,"fiberPer100g":1.5,"gramsPerDefaultUnit":150.0}""",
+            "Paneer Tikka"
+        ).getOrNull()
+        assertNotNull(parsed)
+        assertEquals(220.0f, parsed!!.caloriesPer100g, 0.01f)
+    }
 }
+
 

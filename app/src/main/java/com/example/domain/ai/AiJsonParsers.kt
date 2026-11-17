@@ -148,4 +148,37 @@ object AiJsonParsers {
             Result.failure(Exception("Malformed AI recipe schema response: ${e.message}"))
         }
     }
+
+    fun parseMealNutritionJson(jsonText: String, queryMealName: String): Result<AiMealNutritionEstimate> {
+        return try {
+            val sanitized = sanitizeJson(jsonText)
+            val json = JSONObject(sanitized)
+            val mealName = json.optString("mealName", queryMealName).ifBlank { queryMealName }
+            val category = json.optString("category", "Main").ifBlank { "Main" }
+            val caloriesPer100g = json.optDouble("caloriesPer100g", 145.0).toFloat().coerceIn(5f, 900f)
+            val proteinPer100g = json.optDouble("proteinPer100g", 5.5).toFloat().coerceIn(0f, 100f)
+            val carbsPer100g = json.optDouble("carbsPer100g", 18.0).toFloat().coerceIn(0f, 100f)
+            val fatPer100g = json.optDouble("fatPer100g", 5.0).toFloat().coerceIn(0f, 100f)
+            val fiberPer100g = json.optDouble("fiberPer100g", 2.5).toFloat().coerceIn(0f, 50f)
+            val gramsPerDefaultUnit = json.optDouble("gramsPerDefaultUnit", 150.0).toFloat().coerceIn(5f, 500f)
+
+            Result.success(
+                AiMealNutritionEstimate(
+                    mealName = mealName,
+                    category = category,
+                    caloriesPer100g = caloriesPer100g,
+                    proteinPer100g = proteinPer100g,
+                    carbsPer100g = carbsPer100g,
+                    fatPer100g = fatPer100g,
+                    fiberPer100g = fiberPer100g,
+                    gramsPerDefaultUnit = gramsPerDefaultUnit,
+                    isAiGenerated = true
+                )
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Error parsing meal nutrition JSON: $jsonText", e)
+            Result.failure(Exception("Malformed AI meal nutrition response: ${e.message}"))
+        }
+    }
 }
+

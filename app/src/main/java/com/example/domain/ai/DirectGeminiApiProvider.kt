@@ -143,16 +143,40 @@ class DirectGeminiApiProvider(
         }
     }
 
+    override suspend fun estimateMealNutrition(mealName: String): Result<AiMealNutritionEstimate> {
+        val apiKey = GeminiApiKeyManager.getEffectiveApiKey(context = this.context)
+        if (apiKey.isBlank()) {
+            return Result.failure(IllegalStateException("Gemini API key is not configured."))
+        }
+
+        val prompt = buildString {
+            appendLine("You are a clinical nutritionist and ICMR-NIN Indian food composition specialist for Mindful Diet.")
+            appendLine("Estimate accurate nutritional values per 100g of the following prepared meal or food item:")
+            appendLine("Meal/Dish: \"$mealName\"")
+            appendLine("Return a single JSON object with:")
+            appendLine("mealName (string), category (string: Grain, Dal/Pulse, Vegetable/Sabzi, Dairy, Breakfast, Snack, Beverage, Dessert, or Main), caloriesPer100g (number), proteinPer100g (number), carbsPer100g (number), fatPer100g (number), fiberPer100g (number), gramsPerDefaultUnit (number).")
+        }
+
+        return try {
+            val responseText = executeWithFallback(prompt = prompt, isJson = true, apiKey = apiKey)
+            AiJsonParsers.parseMealNutritionJson(responseText, mealName)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Direct Gemini Meal Nutrition call failed", e)
+            Result.failure(e)
+        }
+    }
+
     private suspend fun executeWithFallback(
         prompt: String,
         isJson: Boolean,
         apiKey: String
     ): String {
         val modelsToTry = listOf(
-            GeminiConfigService.FALLBACK_MODEL, // gemini-3.5-flash-lite (high availability, ~2s response)
-            GeminiConfigService.PRIMARY_MODEL,  // gemini-3.8-flash
-            "gemini-flash-lite-latest",
-            "gemini-3.5-flash"
+            GeminiConfigService.PRIMARY_MODEL,            // gemini-4-argon (Primary)
+            GeminiConfigService.FALLBACK_MODEL,           // gemini-3.8-flash (Backup 1)
+            GeminiConfigService.SECONDARY_FALLBACK_MODEL  // gemini-4-hydrogen (Backup 2)
         )
 
         var lastException: Exception? = null

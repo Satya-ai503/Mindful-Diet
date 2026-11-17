@@ -485,7 +485,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // MEAL LOGGING
+    // MEAL LOGGING & AI NUTRITION CALCULATION
+    suspend fun estimateCustomMealNutrition(mealName: String): com.example.domain.ai.AiMealNutritionEstimate {
+        return aiOrchestrator.estimateMealNutrition(mealName, allFoods.value)
+    }
+
     fun logMealItem(
         food: FoodEntity?,
         customName: String,
@@ -509,15 +513,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             val nutrition = if (food != null) {
                 NutritionCalculator.calculateNutrition(food, portionQuantity, portionUnit)
-            } else {
+            } else if (customCalories != null) {
                 com.example.domain.CalculatedNutrition(
                     calculatedGrams = NutritionCalculator.calculateGrams(null, portionQuantity, portionUnit),
-                    calories = customCalories?.times(portionQuantity),
-                    protein = customProtein?.times(portionQuantity),
-                    carbs = customCarbs?.times(portionQuantity),
-                    fat = customFat?.times(portionQuantity),
-                    fiber = customFiber?.times(portionQuantity)
+                    calories = customCalories,
+                    protein = customProtein,
+                    carbs = customCarbs,
+                    fat = customFat,
+                    fiber = customFiber
                 )
+            } else {
+                val aiEst = aiOrchestrator.estimateMealNutrition(foodName, allFoods.value)
+                NutritionCalculator.calculateFromEstimate(aiEst, portionQuantity, portionUnit)
             }
 
             val mealLog = MealLogEntity(

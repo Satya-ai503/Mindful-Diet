@@ -888,7 +888,7 @@ private fun RecipeGeneratorTab(
                             modifier = Modifier.size(44.dp)
                         )
                         Text(
-                            text = if (strings.language == AppLanguage.HINDI) "जेमिनी 3.8 फ्लैश के साथ व्यंजन तैयार हो रहे हैं..." else "Synthesizing Recipes with Gemini 3.8 Flash...",
+                            text = if (strings.language == AppLanguage.HINDI) "जेमिनी 4 आर्गन के साथ व्यंजन तैयार हो रहे हैं..." else "Synthesizing Recipes with Gemini 4 Argon...",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center

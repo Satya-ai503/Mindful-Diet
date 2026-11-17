@@ -292,6 +292,39 @@ class AiOrchestrator(
     }
 
     /**
+     * Estimates calories, protein, carbs, and fat per 100g for any entered meal or dish using
+     * Gemini AI (Primary: Gemini 4 Argon -> Backups: Gemini 3.8 Flash & Gemini 4 Hydrogen)
+     * with instant ICMR database / culinary fallback.
+     */
+    suspend fun estimateMealNutrition(
+        mealName: String,
+        allFoods: List<com.example.data.local.entity.FoodEntity> = emptyList()
+    ): AiMealNutritionEstimate {
+        val trimmed = mealName.trim()
+        if (trimmed.isBlank()) {
+            return com.example.domain.NutritionCalculator.estimateBaselineMealNutrition("", allFoods)
+        }
+
+        // First check if there is an exact food match in the ICMR food database for instant accuracy
+        val exactMatch = allFoods.firstOrNull { it.name.equals(trimmed, ignoreCase = true) }
+        if (exactMatch != null) {
+            return com.example.domain.NutritionCalculator.estimateBaselineMealNutrition(trimmed, allFoods)
+        }
+
+        val fbResult = firebaseProvider.estimateMealNutrition(trimmed)
+        if (fbResult.isSuccess) {
+            return fbResult.getOrNull()!!
+        }
+
+        val directResult = directProvider.estimateMealNutrition(trimmed)
+        if (directResult.isSuccess) {
+            return directResult.getOrNull()!!
+        }
+
+        return com.example.domain.NutritionCalculator.estimateBaselineMealNutrition(trimmed, allFoods)
+    }
+
+    /**
      * Constructs the contextual system prompt for the Omni Voice Chef Assistant
      * grounded in the active recipe details and user dietary profile.
      */

@@ -11,4 +11,8 @@ interface AiProvider {
         prompt: String,
         context: String
     ): Result<String>
+    suspend fun estimateMealNutrition(mealName: String): Result<AiMealNutritionEstimate> {
+        return Result.failure(UnsupportedOperationException("Not implemented"))
+    }
 }
+
