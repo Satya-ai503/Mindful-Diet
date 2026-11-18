@@ -1,9 +1,6 @@
 package com.example.ui.profile
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.ui.res.painterResource
-import com.example.R
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
 import androidx.compose.material.icons.filled.Tune
@@ -33,11 +30,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Person
@@ -51,9 +46,6 @@ import androidx.compose.material.icons.filled.VolunteerActivism
 import com.example.ui.feedback.FeedbackDialog
 import com.example.ui.legal.PrivacyPolicyDialog
 import com.example.ui.legal.TermsOfServiceDialog
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -80,7 +72,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -1367,7 +1358,6 @@ fun ProfileScreen(viewModel: MainViewModel) {
 
     // CHANGE PASSWORD DIALOG
     if (showChangePasswordDialog) {
-        val uid = viewModel.activeUserId.collectAsState().value
         AlertDialog(
             onDismissRequest = { showChangePasswordDialog = false },
             title = { Text(strings.changePassword) },

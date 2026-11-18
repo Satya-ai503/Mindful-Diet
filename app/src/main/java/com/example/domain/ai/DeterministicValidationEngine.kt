@@ -164,7 +164,6 @@ object DeterministicValidationEngine {
         val dietaryPattern = profile?.dietaryPattern?.trim()?.lowercase(Locale.ROOT) ?: "vegetarian"
 
         var isBlocked = false
-        var blockReason = ""
 
         // 1. ALLERGEN VALIDATION (R-01)
         for (allergy in userAllergies) {
@@ -177,8 +176,7 @@ object DeterministicValidationEngine {
                     (allergy == "egg" && (ingLower.contains("egg") || ingLower.contains("anda")))
                 if (isMatch) {
                     isBlocked = true
-                    blockReason = "Contains declared allergen '${allergy.replaceFirstChar { it.uppercase() }}' in ingredient: ${ing.name}"
-                    validationNotes.add(blockReason)
+                    validationNotes.add("Contains declared allergen '${allergy.replaceFirstChar { it.uppercase() }}' in ingredient: ${ing.name}")
                     break
                 }
             }
@@ -191,8 +189,7 @@ object DeterministicValidationEngine {
                 for (ing in proposal.ingredients) {
                     if (ing.name.lowercase(Locale.ROOT).contains(exclusion)) {
                         isBlocked = true
-                        blockReason = "Contains excluded ingredient: ${ing.name}"
-                        validationNotes.add(blockReason)
+                        validationNotes.add("Contains excluded ingredient: ${ing.name}")
                         break
                     }
                 }
@@ -207,8 +204,7 @@ object DeterministicValidationEngine {
                     for (ing in proposal.ingredients) {
                         if (IngredientNormalizer.isDairy(ing.name)) {
                             isBlocked = true
-                            blockReason = "Incompatible with Vegan diet (contains dairy: ${ing.name})"
-                            validationNotes.add(blockReason)
+                            validationNotes.add("Incompatible with Vegan diet (contains dairy: ${ing.name})")
                             break
                         }
                     }
@@ -217,8 +213,7 @@ object DeterministicValidationEngine {
                     for (ing in proposal.ingredients) {
                         if (IngredientNormalizer.isRootVegetable(ing.name)) {
                             isBlocked = true
-                            blockReason = "Incompatible with Jain diet (contains root vegetable: ${ing.name})"
-                            validationNotes.add(blockReason)
+                            validationNotes.add("Incompatible with Jain diet (contains root vegetable: ${ing.name})")
                             break
                         }
                     }
@@ -272,8 +267,7 @@ object DeterministicValidationEngine {
             val introducesExclusion = userExclusions.any { subClean.contains(it) }
             if (introducesAllergen || introducesExclusion) {
                 isBlocked = true
-                blockReason = "Substitution '${diff.substitutedIngredient}' introduces restricted allergen or exclusion."
-                validationNotes.add(blockReason)
+                validationNotes.add("Substitution '${diff.substitutedIngredient}' introduces restricted allergen or exclusion.")
             }
         }
 

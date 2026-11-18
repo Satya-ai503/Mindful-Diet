@@ -537,27 +537,6 @@ object PreloadedData {
             spiceLevel = "Medium"
         ),
         RecipeEntity(
-            recipeId = "rec_bengali_cholar_dal",
-            name = "Bengali Cholar Dal with Luchi / Roti",
-            regionalCuisine = "Bengali",
-            mealType = "Lunch",
-            ingredients = "1 cup Chana Dal|2 tbsp Coconut sliced thin|1 Bay Leaf|1 inch Cinnamon|2 Cardamoms|1/2 tsp Cumin Seeds|1/2 tsp Ginger paste|1/2 tsp Turmeric|1 tsp Ghee|Salt & pinch of sugar",
-            ingredientNames = "Chana Dal,Coconut,Bay Leaf,Cinnamon,Cardamom,Cumin Seeds,Ginger,Turmeric,Ghee,Salt",
-            cookware = "Pressure Cooker,Kadai",
-            prepTimeMinutes = 20,
-            cookTimeMinutes = 25,
-            instructions = "1. Soak chana dal for 30 minutes, then pressure cook with turmeric, bay leaf, and water for 3 whistles.|2. Fry coconut slices in ghee until golden brown and set aside.|3. Heat remaining ghee, add whole spices and ginger paste, then stir in cooked chana dal.|4. Simmer until creamy, fold in fried coconut slices, and season with salt.|5. Serve warm with whole wheat rotis.",
-            servingSize = "1 Katori Cholar Dal (180g)",
-            caloriesPerServing = 225.0f,
-            proteinPerServing = 9.2f,
-            carbsPerServing = 29.5f,
-            fatPerServing = 7.5f,
-            fiberPerServing = 6.0f,
-            dietaryTags = "Vegetarian,Jain",
-            allergenTags = "Dairy",
-            spiceLevel = "Mild"
-        ),
-        RecipeEntity(
             recipeId = "rec_egg_bhurji_roti",
             name = "Desi Egg Bhurji with Whole Wheat Roti",
             regionalCuisine = "North Indian",

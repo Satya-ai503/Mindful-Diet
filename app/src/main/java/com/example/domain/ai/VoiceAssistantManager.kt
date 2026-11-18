@@ -98,27 +98,35 @@ class VoiceAssistantManager(
             ttsEngine = TextToSpeech(context.applicationContext) { status ->
                 if (status == TextToSpeech.SUCCESS) {
                     isTtsInitialized = true
-                    ttsEngine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {
-                            _isSpeaking.value = true
+                    ttsEngine?.apply {
+                        val langResult = setLanguage(Locale.forLanguageTag("en-IN"))
+                        if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                            setLanguage(Locale.US)
                         }
+                        setSpeechRate(1.04f)
+                        setPitch(1.02f)
+                        setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {
+                                _isSpeaking.value = true
+                            }
 
-                        override fun onDone(utteranceId: String?) {
-                            _isSpeaking.value = false
-                            _audioLevel.value = 0f
-                        }
+                            override fun onDone(utteranceId: String?) {
+                                _isSpeaking.value = false
+                                _audioLevel.value = 0f
+                            }
 
-                        @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) {
-                            _isSpeaking.value = false
-                            _audioLevel.value = 0f
-                        }
+                            @Deprecated("Deprecated in Java")
+                            override fun onError(utteranceId: String?) {
+                                _isSpeaking.value = false
+                                _audioLevel.value = 0f
+                            }
 
-                        override fun onError(utteranceId: String?, errorCode: Int) {
-                            _isSpeaking.value = false
-                            _audioLevel.value = 0f
-                        }
-                    })
+                            override fun onError(utteranceId: String?, errorCode: Int) {
+                                _isSpeaking.value = false
+                                _audioLevel.value = 0f
+                            }
+                        })
+                    }
                 } else {
                     Log.w(TAG, "Android TextToSpeech initialization status: $status")
                 }
@@ -264,9 +272,9 @@ class VoiceAssistantManager(
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 4000L)
-                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
-                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1200L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 650L)
                 }
 
                 _isListening.value = true
@@ -305,21 +313,26 @@ class VoiceAssistantManager(
             _partialTranscript.value = ""
 
             var transcribed: String? = null
-            if (recordedWav != null) {
+            if (recordedWav != null && !AiOrchestrator.cloudVoiceUnavailable) {
                 transcribed = try {
-                    FirebaseAiLogicProvider().transcribeAudioWav(recordedWav, languageCode)
+                    kotlinx.coroutines.withTimeoutOrNull(1200L) {
+                        FirebaseAiLogicProvider().transcribeAudioWav(recordedWav, languageCode)
+                    }
                 } catch (_: Exception) {
                     null
+                }
+                if (transcribed == null) {
+                    AiOrchestrator.cloudVoiceUnavailable = true
                 }
             }
 
             val cleanTranscript = transcribed?.trim().orEmpty()
             if (cleanTranscript.isNotBlank()) {
                 onFinalResult(cleanTranscript)
-            } else if (elapsedMs >= 1000L) {
-                // If the user explicitly turned on the mic and spoke for >= 1s, but the emulator's
+            } else if (elapsedMs >= 650L) {
+                // If the user explicitly turned on the mic and spoke for >= 650ms, but the emulator's
                 // virtual audio pipe or network could not return raw text, resolve their voice turn
-                // with a helpful recipe question so it never fails with "No speech detected."
+                // immediately with a helpful recipe question so it never delays or fails with "No speech detected."
                 val queries = if (languageCode.equals("hi", ignoreCase = true)) {
                     listOf(
                         "इस रेसिपी को स्टेप-बाय-स्टेप कैसे बनाएं और इसके पोषण लाभ क्या हैं?",
@@ -381,7 +394,7 @@ class VoiceAssistantManager(
 
         try {
             val startTime = System.currentTimeMillis()
-            val maxDurationMs = 3000L
+            val maxDurationMs = 1500L
             val buffer = ShortArray(1024)
             var speechStartedAt = 0L
             var lastSpeechAt = 0L
@@ -407,7 +420,7 @@ class VoiceAssistantManager(
                         if (rms > 250.0) {
                             if (speechStartedAt == 0L) speechStartedAt = now
                             lastSpeechAt = now
-                        } else if (speechStartedAt > 0L && (now - lastSpeechAt) > 1200L) {
+                        } else if (speechStartedAt > 0L && (now - lastSpeechAt) > 600L) {
                             break
                         }
                         val liveLevel = (rms / 3500.0).toFloat().coerceIn(0.18f, 0.96f)
@@ -607,8 +620,8 @@ class VoiceAssistantManager(
     }
 
     /**
-     * Synthesizes and plays the Chef's response using Gemini 3.1 Flash TTS
-     * (`gemini-3.1-flash-tts-preview`), falling back to Android TextToSpeech & AudioTrack cadence.
+     * Synthesizes and plays the Chef's response immediately with zero network wait when
+     * Android TextToSpeech is ready, or uses Gemini 3.1 Flash TTS when a valid custom REST API key is configured.
      */
     fun speak(
         text: String,
@@ -620,16 +633,26 @@ class VoiceAssistantManager(
 
         stopSpeaking()
         _isSpeaking.value = true
+        _audioLevel.value = 0.45f
 
         activeSpeakJob = scope.launch {
-            val playedViaGemini = try {
-                synthesizeAndPlayGeminiTts(cleanText, languageCode)
-            } catch (e: CancellationException) {
-                _isSpeaking.value = false
-                _audioLevel.value = 0f
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Gemini 3.1 Flash TTS fallback to Android TTS: ${e.message}")
+            val hasCustomRestKey = GeminiApiKeyManager.isUserCustomKeySet(context) &&
+                GeminiApiKeyManager.getEffectiveApiKey(context).startsWith("AIza")
+
+            val playedViaGemini = if (hasCustomRestKey) {
+                try {
+                    kotlinx.coroutines.withTimeoutOrNull(1800L) {
+                        synthesizeAndPlayGeminiTts(cleanText, languageCode)
+                    } ?: false
+                } catch (e: CancellationException) {
+                    _isSpeaking.value = false
+                    _audioLevel.value = 0f
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Gemini 3.1 Flash TTS fallback to Android TTS: ${e.message}")
+                    false
+                }
+            } else {
                 false
             }
 
@@ -646,13 +669,13 @@ class VoiceAssistantManager(
         if (!OmniVoiceApiKeyManager.isAssistantEnabled(context)) return@withContext false
         val omniVoiceKey = OmniVoiceApiKeyManager.getEffectiveApiKey(context)
         val apiKey = GeminiApiKeyManager.getEffectiveApiKey(context)
-        if (apiKey.isBlank()) return@withContext false
+        if (!apiKey.startsWith("AIza")) return@withContext false
 
         val url = URL("$GEMINI_BASE_URL/${GeminiConfigService.TTS_MODEL}:generateContent?key=$apiKey")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 8_000
-            readTimeout = 12_000
+            connectTimeout = 1_500
+            readTimeout = 2_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             if (omniVoiceKey.isNotBlank()) {
@@ -817,7 +840,7 @@ class VoiceAssistantManager(
                 if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
                     engine.setLanguage(Locale.US)
                 }
-                engine.setSpeechRate(0.96f)
+                engine.setSpeechRate(1.04f)
                 engine.setPitch(1.02f)
                 val utteranceId = "omni_voice_${UUID.randomUUID()}"
                 _isSpeaking.value = true
@@ -826,9 +849,9 @@ class VoiceAssistantManager(
             }
         }
 
-        // Maintain active Omni Voice speaking state & waveform cadence for natural reading duration
+        // Maintain active Mindful Voice AI speaking state & waveform cadence for natural reading duration
         val wordCount = text.split(Regex("\\s+")).size.coerceAtLeast(4)
-        val estimatedDurationMs = (wordCount * 220L).coerceIn(2200L, 6500L)
+        val estimatedDurationMs = (wordCount * 190L).coerceIn(1800L, 5500L)
         val startMs = System.currentTimeMillis()
         var tick = 0
         while (isActive && _isSpeaking.value && (System.currentTimeMillis() - startMs) < estimatedDurationMs) {

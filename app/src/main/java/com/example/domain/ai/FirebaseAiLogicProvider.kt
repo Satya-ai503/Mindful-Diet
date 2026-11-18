@@ -14,6 +14,11 @@ private const val TAG = "FirebaseAiProvider"
 
 class FirebaseAiLogicProvider : AiProvider {
 
+    companion object {
+        @Volatile
+        private var useLiveRuntimeDirectly = false
+    }
+
     // 1. Food-Fit Assessment JSON Schema
     private val foodFitSchema = Schema.obj(
         properties = mapOf(
@@ -329,18 +334,15 @@ class FirebaseAiLogicProvider : AiProvider {
         }
 
         return try {
-            withTimeout(15_000L) {
-                val res = try {
-                    primaryTranscriptionModel.generateContent(inputContent).text
-                } catch (_: Exception) {
+            withTimeout(4_000L) {
+                val res = if (useLiveRuntimeDirectly) {
+                    liveRuntimeTranscriptionModel.generateContent(inputContent).text
+                } else {
                     try {
-                        fallbackTranscriptionModel.generateContent(inputContent).text
+                        primaryTranscriptionModel.generateContent(inputContent).text
                     } catch (_: Exception) {
-                        try {
-                            secondaryFallbackTranscriptionModel.generateContent(inputContent).text
-                        } catch (_: Exception) {
-                            liveRuntimeTranscriptionModel.generateContent(inputContent).text
-                        }
+                        useLiveRuntimeDirectly = true
+                        liveRuntimeTranscriptionModel.generateContent(inputContent).text
                     }
                 }
                 val cleaned = res?.trim().orEmpty()
@@ -528,16 +530,23 @@ class FirebaseAiLogicProvider : AiProvider {
         secondaryFallbackCall: suspend () -> String?,
         taskName: String
     ): String? {
+        if (useLiveRuntimeDirectly) {
+            return withTimeout(GeminiConfigService.TIMEOUT_MILLIS) {
+                secondaryFallbackCall()
+            }
+        }
         return try {
             withTimeout(GeminiConfigService.TIMEOUT_MILLIS) {
                 primaryCall()
             }
         } catch (e: CancellationException) {
             if (e !is TimeoutCancellationException) throw e
-            Log.w(TAG, "$taskName timed out on ${GeminiConfigService.PRIMARY_MODEL}. Triggering backup 1 (${GeminiConfigService.FALLBACK_MODEL})...")
+            useLiveRuntimeDirectly = true
+            Log.w(TAG, "$taskName timed out on ${GeminiConfigService.PRIMARY_MODEL}. Triggering backup chain...")
             tryBackupChain(fallbackCall, secondaryFallbackCall, taskName)
         } catch (e: Exception) {
-            Log.w(TAG, "$taskName failed on ${GeminiConfigService.PRIMARY_MODEL}: ${e.message}. Triggering backup 1 (${GeminiConfigService.FALLBACK_MODEL})...")
+            useLiveRuntimeDirectly = true
+            Log.w(TAG, "$taskName failed on ${GeminiConfigService.PRIMARY_MODEL}: ${e.message}. Triggering backup chain...")
             tryBackupChain(fallbackCall, secondaryFallbackCall, taskName)
         }
     }
@@ -548,19 +557,18 @@ class FirebaseAiLogicProvider : AiProvider {
         taskName: String
     ): String? {
         return try {
-            withTimeout(GeminiConfigService.TIMEOUT_MILLIS) {
-                fallbackCall()
+            withTimeout(4_000L) {
+                secondaryFallbackCall()
             }
         } catch (e: CancellationException) {
             if (e !is TimeoutCancellationException) throw e
-            Log.w(TAG, "$taskName timed out on ${GeminiConfigService.FALLBACK_MODEL}. Triggering backup 2 (${GeminiConfigService.SECONDARY_FALLBACK_MODEL})...")
             withTimeout(GeminiConfigService.TIMEOUT_MILLIS) {
-                secondaryFallbackCall()
+                fallbackCall()
             }
         } catch (e: Exception) {
-            Log.w(TAG, "$taskName failed on ${GeminiConfigService.FALLBACK_MODEL}: ${e.message}. Triggering backup 2 (${GeminiConfigService.SECONDARY_FALLBACK_MODEL})...")
+            Log.w(TAG, "$taskName backup chain switching to fallbackCall: ${e.message}")
             withTimeout(GeminiConfigService.TIMEOUT_MILLIS) {
-                secondaryFallbackCall()
+                fallbackCall()
             }
         }
     }

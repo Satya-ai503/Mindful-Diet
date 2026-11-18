@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -600,7 +599,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val uid = _activeUserId.value ?: return
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
         val dayFmt = SimpleDateFormat("EEE", Locale.getDefault())
-        val calendar = Calendar.getInstance()
 
         val trends = mutableListOf<DayTrend>()
         for (i in 6 downTo 0) {
@@ -857,7 +855,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openOmniVoiceForRecipe(recipe: ValidatedRecipe, speakGreeting: Boolean = false) {
         val lang = _currentLanguage.value
         val strings = if (lang == AppLanguage.HINDI) com.example.ui.i18n.HindiStrings else com.example.ui.i18n.EnglishStrings
-        val greeting = String.format(strings.omniVoiceWelcomeFmt, recipe.name)
+        val greeting = strings.omniVoiceWelcomeFmt
         voiceAssistantManager.stopListening()
         voiceAssistantManager.stopSpeaking()
         voiceAssistantManager.clearError()
@@ -919,7 +917,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 onFailure = { err ->
                     _omniVoiceState.value = _omniVoiceState.value.copy(
                         isThinking = false,
-                        errorMessage = err.localizedMessage ?: "Failed to connect to Omni Voice Chef."
+                        errorMessage = err.localizedMessage ?: "Failed to connect to Mindful Voice AI."
                     )
                 }
             )
@@ -967,9 +965,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveOmniVoiceApiKey(key: String) {
         com.example.domain.ai.OmniVoiceApiKeyManager.saveApiKey(getApplication(), key)
         val msg = if (_currentLanguage.value == AppLanguage.HINDI) {
-            "ओम्नी वॉइस एपीआई कुंजी सफलतापूर्वक सहेजी गई"
+            "माइंडफुल वॉइस एआई कुंजी सफलतापूर्वक सहेजी गई"
         } else {
-            "Omni Voice API key saved successfully"
+            "Mindful Voice AI key saved successfully"
         }
         _snackbarMessage.value = msg
     }
@@ -977,9 +975,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearOmniVoiceApiKey() {
         com.example.domain.ai.OmniVoiceApiKeyManager.clearApiKey(getApplication())
         val msg = if (_currentLanguage.value == AppLanguage.HINDI) {
-            "ओम्नी वॉइस एपीआई कुंजी हटाई गई"
+            "माइंडफुल वॉइस एआई कुंजी हटाई गई"
         } else {
-            "Omni Voice API key cleared"
+            "Mindful Voice AI key cleared"
         }
         _snackbarMessage.value = msg
     }

@@ -514,10 +514,10 @@ class ExampleUnitTest {
         val en = com.example.ui.i18n.EnglishStrings
         val hi = com.example.ui.i18n.HindiStrings
 
-        assertTrue(en.omniVoiceTitle.isNotBlank())
-        assertTrue(hi.omniVoiceTitle.isNotBlank())
-        assertTrue(en.omniVoiceAskChefBtn.isNotBlank())
-        assertTrue(hi.omniVoiceAskChefBtn.isNotBlank())
+        assertEquals("Mindful Voice AI", en.omniVoiceTitle)
+        assertEquals("माइंडफुल वॉइस एआई", hi.omniVoiceTitle)
+        assertEquals("Mindful Voice AI", en.omniVoiceAskChefBtn)
+        assertEquals("माइंडफुल वॉइस एआई", hi.omniVoiceAskChefBtn)
         assertEquals("gemini-3.1-flash-tts-preview", com.example.domain.ai.GeminiConfigService.TTS_MODEL)
 
         val proposal = com.example.domain.ai.AiRecipeProposal(

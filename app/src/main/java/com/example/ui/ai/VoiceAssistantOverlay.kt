@@ -95,7 +95,7 @@ fun VoiceAssistantOverlay(
     val context = LocalContext.current
 
     val omniState by viewModel.omniVoiceState.collectAsState()
-    val recipe = omniState.activeRecipe ?: return
+    if (omniState.activeRecipe == null) return
 
     val isListening by viewModel.voiceAssistantManager.isListening.collectAsState()
     val isSpeaking by viewModel.voiceAssistantManager.isSpeaking.collectAsState()
@@ -191,14 +191,6 @@ fun VoiceAssistantOverlay(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = recipe.name,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )

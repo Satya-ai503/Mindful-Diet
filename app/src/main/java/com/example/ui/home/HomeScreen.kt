@@ -32,12 +32,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
@@ -69,7 +66,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.local.entity.MealLogEntity
 import com.example.ui.AppDestination
 import com.example.ui.MainViewModel
 import com.example.ui.components.MacroPill
@@ -83,7 +79,6 @@ fun HomeScreen(viewModel: MainViewModel) {
     val todayMeals by viewModel.todayMealLogs.collectAsState()
     val waterLogs by viewModel.todayWaterLogs.collectAsState()
     val activityLog by viewModel.todayActivityLog.collectAsState()
-    val recentMeals by viewModel.recentMeals.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
 
     val strings = LocalAppStrings.current

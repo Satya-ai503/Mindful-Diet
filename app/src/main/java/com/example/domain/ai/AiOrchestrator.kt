@@ -16,6 +16,9 @@ class AiOrchestrator(
     companion object {
         private const val TAG = "AiOrchestrator"
 
+        @Volatile
+        var cloudVoiceUnavailable = false
+
         /**
          * Converts a local [RecipeEntity] into a [ValidatedRecipe] with parsed ingredients,
          * cookware, instructions, substitutions, and ICMR nutrition so Omni Voice Chef can
@@ -510,7 +513,7 @@ class AiOrchestrator(
         languageCode: String = "en"
     ): String {
         return buildString {
-            appendLine("=== OMNI VOICE CHEF CONTEXT (ACTIVE RECIPE DETAILS) ===")
+            appendLine("=== MINDFUL VOICE AI CONTEXT (ACTIVE RECIPE DETAILS) ===")
             appendLine("Active Recipe Name: ${recipe.name}")
             appendLine("Regional Cuisine: ${recipe.regionalCuisine}")
             appendLine("Meal Type: ${recipe.mealType}")
@@ -562,16 +565,16 @@ class AiOrchestrator(
             appendLine()
             appendLine("=== VOICE RESPONSE GUIDELINES ===")
             if (languageCode.lowercase() == "hi") {
-                appendLine("Respond in warm, conversational Hindi (हिन्दी). Keep the response concise (2 to 4 spoken sentences) so it sounds natural when read aloud by Omni Voice. Do NOT use markdown bullets, asterisks, or hashtags. Focus on practical Indian kitchen tips, safe ingredient substitutions, and Ayurvedic balance.")
+                appendLine("Respond in warm, conversational Hindi (हिन्दी). Keep the response concise (2 to 4 spoken sentences) so it sounds natural when read aloud by Mindful Voice AI. Do NOT use markdown bullets, asterisks, or hashtags. Focus on practical Indian kitchen tips, safe ingredient substitutions, and Ayurvedic balance.")
             } else {
-                appendLine("Respond in warm, conversational English. Keep the response concise (2 to 4 spoken sentences) so it sounds natural when read aloud by Omni Voice. Do NOT use markdown bullets, asterisks, or hashtags. Focus on practical Indian kitchen tips, safe ingredient substitutions, and Ayurvedic balance.")
+                appendLine("Respond in warm, conversational English. Keep the response concise (2 to 4 spoken sentences) so it sounds natural when read aloud by Mindful Voice AI. Do NOT use markdown bullets, asterisks, or hashtags. Focus on practical Indian kitchen tips, safe ingredient substitutions, and Ayurvedic balance.")
             }
         }
     }
 
     /**
-     * Executes interactive Omni Voice chat with the Mindful Chef grounded in a specific recipe.
-     * Includes a deterministic recipe-grounded fallback so the Chef always speaks a helpful answer.
+     * Executes interactive Mindful Voice AI chat with the Mindful Chef grounded in a specific recipe.
+     * Uses a tight response budget so voice replies begin speaking with near-zero delay.
      */
     suspend fun voiceChatWithChef(
         recipe: ValidatedRecipe,
@@ -582,19 +585,29 @@ class AiOrchestrator(
     ): Result<String> {
         val recipeContext = buildRecipeVoiceContext(recipe, profile, languageCode)
 
-        val fbResult = firebaseProvider.sendConversationalMessage(history, query, recipeContext)
-        val rawResult = if (fbResult.isSuccess) {
+        val fbResult = if (cloudVoiceUnavailable) {
+            null
+        } else {
+            kotlinx.coroutines.withTimeoutOrNull(1_600L) {
+                firebaseProvider.sendConversationalMessage(history, query, recipeContext)
+            }
+        }
+        val rawResult = if (fbResult != null && fbResult.isSuccess) {
             fbResult
         } else {
-            val fbError = fbResult.exceptionOrNull()
-            Log.w(TAG, "Firebase AI Omni Voice chat failed: ${fbError?.message}. Falling back to direct Gemini API...", fbError)
+            cloudVoiceUnavailable = true
+            val hasCustomRestKey = GeminiApiKeyManager.getEffectiveApiKey(context).startsWith("AIza")
+            val directResult = if (hasCustomRestKey) {
+                kotlinx.coroutines.withTimeoutOrNull(1_600L) {
+                    directProvider.sendConversationalMessage(history, query, recipeContext)
+                }
+            } else {
+                null
+            }
 
-            val directResult = directProvider.sendConversationalMessage(history, query, recipeContext)
-            if (directResult.isSuccess) {
+            if (directResult != null && directResult.isSuccess) {
                 directResult
             } else {
-                val directError = directResult.exceptionOrNull()
-                Log.w(TAG, "Direct Gemini Omni Voice chat failed (${directError?.message}). Using recipe-grounded Chef response.")
                 Result.success(
                     buildRecipeGroundedChefFallback(
                         recipe = recipe,
