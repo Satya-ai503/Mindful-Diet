@@ -111,16 +111,40 @@ object IngredientNormalizer {
         "kadi patta" to "Curry Leaves (Kadi Patta)"
     )
 
+    private val leadingQuantityRegex = Regex(
+        """^\d+([/.]\d+)?\s*(cup|tsp|tbsp|g|gram|katori|piece|pinch|tablespoon|teaspoon)?s?\s*(of)?\s*"""
+    )
+
+    private val foodsById: Map<String, FoodEntity> by lazy {
+        PreloadedData.foods.associateBy { it.foodId.lowercase(Locale.ROOT) }
+    }
+
+    private val foodsByExactName: Map<String, FoodEntity> by lazy {
+        PreloadedData.foods.associateBy { it.name.lowercase(Locale.ROOT) }
+    }
+
+    private val foodsByRegionalAlias: Map<String, FoodEntity> by lazy {
+        buildMap {
+            for (food in PreloadedData.foods) {
+                food.regionalNames.lowercase(Locale.ROOT).split(",").forEach { alias ->
+                    val trimmed = alias.trim()
+                    if (trimmed.isNotEmpty()) putIfAbsent(trimmed, food)
+                }
+            }
+        }
+    }
+
     /**
      * Normalizes ingredient string to a standardized name.
      */
     fun normalizeName(rawName: String): String {
         val clean = rawName.trim().lowercase(Locale.ROOT)
-            .replace(Regex("""^\d+([/.]\d+)?\s*(cup|tsp|tbsp|g|gram|katori|piece|pinch|tablespoon|teaspoon)?s?\s*(of)?\s*"""), "")
+            .replace(leadingQuantityRegex, "")
             .trim()
 
+        aliasMap[clean]?.let { return it }
         for ((key, value) in aliasMap) {
-            if (clean == key || clean.contains(key) || key.contains(clean)) {
+            if (clean.contains(key) || key.contains(clean)) {
                 return value
             }
         }
@@ -132,23 +156,60 @@ object IngredientNormalizer {
      */
     fun findCanonicalFood(rawName: String): FoodEntity? {
         val clean = rawName.trim().lowercase(Locale.ROOT)
+        if (clean.isEmpty()) return null
         val normalized = normalizeName(clean).lowercase(Locale.ROOT)
 
-        // 1. Exact match on foodId
-        PreloadedData.foods.firstOrNull { it.foodId.equals(rawName.trim(), ignoreCase = true) }?.let { return it }
+        // 1. O(1) exact match on foodId
+        foodsById[clean]?.let { return it }
 
-        // 2. Exact match on food name or regionalNames
-        PreloadedData.foods.firstOrNull {
-            it.name.equals(normalized, ignoreCase = true) ||
-            it.regionalNames.lowercase(Locale.ROOT).split(",").any { r -> r.trim() == clean || r.trim() == normalized }
-        }?.let { return it }
+        // 2. O(1) exact match on canonical name or regional alias
+        foodsByExactName[normalized]?.let { return it }
+        foodsByRegionalAlias[clean]?.let { return it }
+        foodsByRegionalAlias[normalized]?.let { return it }
 
-        // 3. Substring match
+        // 3. Fallback substring match
         return PreloadedData.foods.firstOrNull {
-            it.name.lowercase(Locale.ROOT).contains(normalized) ||
-            normalized.contains(it.name.lowercase(Locale.ROOT)) ||
-            it.regionalNames.lowercase(Locale.ROOT).contains(clean)
+            val lowerName = it.name.lowercase(Locale.ROOT)
+            lowerName.contains(normalized) ||
+                normalized.contains(lowerName) ||
+                it.regionalNames.lowercase(Locale.ROOT).contains(clean)
         }
+    }
+
+    private val meatOrSeafoodRegex = Regex(
+        """\b(chicken|murgh|murg|mutton|lamb|goat|gosht|keema|kheema|fish|machli|machh|maach|rohu|hilsa|ilish|pomfret|salmon|tuna|mackerel|sardine|prawn|prawns|shrimp|jhinga|chingri|crab|lobster|seafood|beef|pork|bacon|ham|sausage|salami|pepperoni|turkey|duck|meat|non[- ]?veg|non[- ]?vegetarian|bone broth|chicken stock|fish sauce|oyster sauce|gelatin|lard)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val eggRegex = Regex(
+        """\b(egg|eggs|anda|ande|muttai|omelette|omelet|mayonnaise|mayo)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val honeyRegex = Regex(
+        """\b(honey|shehad|shahad)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    /**
+     * Determines whether an ingredient or dish text contains meat, poultry, fish, or seafood.
+     */
+    fun isMeatOrSeafood(rawName: String): Boolean {
+        return meatOrSeafoodRegex.containsMatchIn(rawName)
+    }
+
+    /**
+     * Determines whether an ingredient or dish text contains egg (without false-matching eggplant).
+     */
+    fun isEgg(rawName: String): Boolean {
+        return eggRegex.containsMatchIn(rawName)
+    }
+
+    /**
+     * Determines whether an ingredient or dish text contains honey.
+     */
+    fun isHoney(rawName: String): Boolean {
+        return honeyRegex.containsMatchIn(rawName)
     }
 
     /**

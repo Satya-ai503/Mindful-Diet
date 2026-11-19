@@ -18,10 +18,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.AppDestination
 import com.example.ui.MainViewModel
@@ -50,15 +50,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val viewModel: MainViewModel = viewModel()
-            val profile by viewModel.currentUserProfile.collectAsState()
-            val destination by viewModel.currentDestination.collectAsState()
-            val snackbarMessage by viewModel.snackbarMessage.collectAsState()
-            val showQuickLog by viewModel.showQuickLogDialog.collectAsState()
-            val omniVoiceState by viewModel.omniVoiceState.collectAsState()
+            val profile by viewModel.currentUserProfile.collectAsStateWithLifecycle()
+            val destination by viewModel.currentDestination.collectAsStateWithLifecycle()
+            val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
+            val showQuickLog by viewModel.showQuickLogDialog.collectAsStateWithLifecycle()
+            val omniVoiceState by viewModel.omniVoiceState.collectAsStateWithLifecycle()
 
             val isDark = profile?.darkModeTheme ?: false
             val isHighContrast = profile?.highContrastTheme ?: false
-            val currentLanguage by viewModel.currentLanguage.collectAsState()
+            val currentLanguage by viewModel.currentLanguage.collectAsStateWithLifecycle()
             val appStrings = if (currentLanguage == AppLanguage.HINDI) HindiStrings else EnglishStrings
 
             CompositionLocalProvider(LocalAppStrings provides appStrings) {

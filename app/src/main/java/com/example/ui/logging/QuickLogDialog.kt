@@ -52,12 +52,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -78,18 +78,20 @@ import com.example.ui.theme.MindfulTerracotta
 import com.example.ui.theme.MindfulTurmeric
 import kotlinx.coroutines.delay
 
+private val DECIMAL_INPUT_REGEX = Regex("^\\d*\\.?\\d*$")
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickLogDialog(viewModel: MainViewModel) {
     val strings = LocalAppStrings.current
-    val allFoods by viewModel.allFoods.collectAsState()
-    val preselectedMealType by viewModel.quickLogPreselectedMealType.collectAsState()
+    val allFoods by viewModel.allFoods.collectAsStateWithLifecycle()
+    val preselectedMealType by viewModel.quickLogPreselectedMealType.collectAsStateWithLifecycle()
 
     var mealType by remember { mutableStateOf(preselectedMealType) }
     var selectedFood by remember { mutableStateOf<FoodEntity?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
-    val categories = listOf("All", "Grain", "Dal/Pulse", "Vegetable/Sabzi", "Dairy", "Breakfast", "Snack", "Other")
+    val categories = remember { listOf("All", "Grain", "Dal/Pulse", "Vegetable/Sabzi", "Dairy", "Breakfast", "Snack", "Other") }
     var logModeTab by remember { mutableIntStateOf(0) } // 0 = Food Database, 1 = Manual Custom Entry
 
     val filteredFoods = remember(allFoods, searchQuery, selectedCategory) {
@@ -687,7 +689,7 @@ private fun MergedQuantityAndUnitSelector(
                     OutlinedTextField(
                         value = quantity,
                         onValueChange = { input ->
-                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d*$"))) {
+                            if (input.isEmpty() || DECIMAL_INPUT_REGEX.matches(input)) {
                                 onQuantityChange(input)
                             }
                         },

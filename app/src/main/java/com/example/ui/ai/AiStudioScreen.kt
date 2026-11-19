@@ -55,6 +55,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -64,12 +65,12 @@ import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,10 +100,10 @@ fun AiStudioScreen(
 ) {
     val strings = LocalAppStrings.current
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Food-Fit, 1: Recipe Generator, 2: Ask Chef
-    val foodFitState by viewModel.foodFitAssessmentState.collectAsState()
-    val recipeState by viewModel.recipeGenerationState.collectAsState()
-    val chatState by viewModel.chatUiState.collectAsState()
-    val userProfile by viewModel.currentUserProfile.collectAsState()
+    val foodFitState by viewModel.foodFitAssessmentState.collectAsStateWithLifecycle()
+    val recipeState by viewModel.recipeGenerationState.collectAsStateWithLifecycle()
+    val chatState by viewModel.chatUiState.collectAsStateWithLifecycle()
+    val userProfile by viewModel.currentUserProfile.collectAsStateWithLifecycle()
 
     Column(
         modifier = modifier
@@ -268,16 +269,22 @@ fun AiStudioScreen(
                 1 -> {
                     RecipeGeneratorTab(
                         state = recipeState,
+                        userDiet = userProfile?.dietaryPattern?.ifBlank { "Vegetarian" } ?: "Vegetarian",
                         onGenerate = { mealType, time, spice ->
-                            viewModel.generateAiPersonalizedRecipes(mealType, time, spice)
+                            viewModel.generateAiPersonalizedRecipes(mealType, time, spice, isRefresh = false)
+                        },
+                        onRefresh = { mealType, time, spice ->
+                            viewModel.generateAiPersonalizedRecipes(mealType, time, spice, isRefresh = true)
+                        },
+                        onSwapRecipe = { recipe, mealType, time, spice ->
+                            viewModel.swapSingleAiRecipe(recipe, mealType, time, spice)
                         },
                         onLogRecipe = { recipe, mealType ->
                             viewModel.logAiRecipeToMeals(recipe, mealType)
                         },
                         onOpenOmniVoice = { recipe ->
                             viewModel.openOmniVoiceForRecipe(recipe)
-                        },
-                        onReset = { viewModel.resetAiStates() }
+                        }
                     )
                 }
                 2 -> ConversationalGuidanceTab(
@@ -706,10 +713,12 @@ private fun FoodFitResultCard(
 @Composable
 private fun RecipeGeneratorTab(
     state: AiRecipeUiState,
+    userDiet: String,
     onGenerate: (mealType: String, time: Int, spice: String) -> Unit,
+    onRefresh: (mealType: String, time: Int, spice: String) -> Unit,
+    onSwapRecipe: (ValidatedRecipe, String, Int, String) -> Unit,
     onLogRecipe: (ValidatedRecipe, String) -> Unit,
-    onOpenOmniVoice: (ValidatedRecipe) -> Unit,
-    onReset: () -> Unit
+    onOpenOmniVoice: (ValidatedRecipe) -> Unit
 ) {
     val strings = LocalAppStrings.current
     var mealType by remember { mutableStateOf("Lunch") }
@@ -742,11 +751,30 @@ private fun RecipeGeneratorTab(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(
-                    text = if (strings.language == AppLanguage.HINDI) "निजीकृत व्यंजन निर्माण" else "Personalized Recipe Synthesis",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (strings.language == AppLanguage.HINDI) "निजीकृत व्यंजन निर्माण" else "Personalized Recipe Synthesis",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Text(
+                            text = userDiet,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
                 Text(
                     text = if (strings.language == AppLanguage.HINDI)
                         "आपकी रसोई सामग्री, बर्तन और आहार नियमों के अनुसार आईसीएमआर पोषण से प्रमाणित भारतीय व्यंजन बनाएं।"
@@ -883,7 +911,7 @@ private fun RecipeGeneratorTab(
                             modifier = Modifier.size(44.dp)
                         )
                         Text(
-                            text = if (strings.language == AppLanguage.HINDI) "जेमिनी 4 आर्गन के साथ व्यंजन तैयार हो रहे हैं..." else "Synthesizing Recipes with Gemini 4 Argon...",
+                            text = if (strings.language == AppLanguage.HINDI) "व्यंजन तैयार हो रहे हैं..." else "Synthesizing Recipes...",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center
@@ -933,18 +961,60 @@ private fun RecipeGeneratorTab(
                 }
             }
             is AiRecipeUiState.Success -> {
-                Text(
-                    text = if (strings.language == AppLanguage.HINDI) "तैयार व्यंजन (${state.recipes.size}):" else "Generated Recipes (${state.recipes.size}):",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (strings.language == AppLanguage.HINDI) "तैयार व्यंजन (${state.recipes.size}):" else "Generated Recipes (${state.recipes.size}):",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    OutlinedButton(
+                        onClick = { onRefresh(mealType, maxTime, spiceLevel) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("btn_refresh_recipes")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = if (strings.language == AppLanguage.HINDI) "व्यंजन बदलें" else "Refresh recipes",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (strings.language == AppLanguage.HINDI) "व्यंजन बदलें" else "Refresh",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
 
                 state.recipes.forEachIndexed { index, recipe ->
                     ValidatedRecipeCard(
                         recipe = recipe,
                         initiallyExpanded = (index == 0),
                         onLog = { onLogRecipe(recipe, mealType) },
-                        onOpenOmniVoice = { onOpenOmniVoice(recipe) }
+                        onOpenOmniVoice = { onOpenOmniVoice(recipe) },
+                        onSwapRecipe = { onSwapRecipe(recipe, mealType, maxTime, spiceLevel) }
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { onRefresh(mealType, maxTime, spiceLevel) },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("btn_refresh_all_recipes_bottom")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (strings.language == AppLanguage.HINDI) "नए व्यंजन देखें" else "Refresh Recipes",
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -958,7 +1028,8 @@ private fun ValidatedRecipeCard(
     recipe: ValidatedRecipe,
     initiallyExpanded: Boolean = false,
     onLog: () -> Unit,
-    onOpenOmniVoice: () -> Unit
+    onOpenOmniVoice: () -> Unit,
+    onSwapRecipe: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     var expanded by remember(recipe.recipeId) { mutableStateOf(initiallyExpanded) }
@@ -1003,17 +1074,32 @@ private fun ValidatedRecipeCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = statusColor.copy(alpha = 0.15f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = recipe.validationStatus.name,
-                        color = statusColor,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                    IconButton(
+                        onClick = onSwapRecipe,
+                        modifier = Modifier.testTag("btn_swap_recipe_${recipe.recipeId}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = if (strings.language == AppLanguage.HINDI) "यह व्यंजन बदलें" else "Change this recipe",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = statusColor.copy(alpha = 0.15f)
+                    ) {
+                        Text(
+                            text = recipe.validationStatus.name,
+                            color = statusColor,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 

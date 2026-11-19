@@ -77,16 +77,17 @@ class DirectGeminiApiProvider(
 
         val prompt = buildString {
             appendLine("You are an expert Indian culinary chef and nutritionist for Mindful Diet.")
-            appendLine("Generate up to $count distinct authentic Indian recipes matching the user constraints below.")
-            appendLine("Strict constraints:")
+            appendLine("Generate EXACTLY $count distinct, authentic Indian recipes matching EVERY user constraint below.")
+            appendLine("Non-negotiable strict constraints:")
+            appendLine("- Return EXACTLY $count different recipes in the \"recipes\" array.")
+            appendLine("- STRICT DIETARY COMPLIANCE: Strictly obey the User Diet. For Vegetarian, Vegan, or Jain diets, NEVER include meat, chicken, mutton, lamb, fish, prawns, seafood, or eggs in any recipe name, description, or ingredient.")
             appendLine("- NEVER introduce declared allergens or forbidden ingredients.")
-            appendLine("- Respect confirmed pantry ingredients strictly, offering substitutions for any non-stocked items.")
-            appendLine("- Use only confirmed cookware equipment.")
-            appendLine("- Do not generate filler recipes; quality and authenticity take precedence.")
+            appendLine("- Respect confirmed pantry ingredients and prefer confirmed cookware equipment, offering substitutions for any non-stocked items.")
+            appendLine("- If previously shown recipes are listed to avoid, propose completely NEW and DIFFERENT recipes.")
             appendLine()
             appendLine(promptContext)
             appendLine()
-            appendLine("Return a JSON object with a \"recipes\" array, where each recipe contains:")
+            appendLine("Return a JSON object with a \"recipes\" array of $count items, where each recipe contains:")
             appendLine("name (string), description (string), prepTimeMinutes (int), cookTimeMinutes (int), servings (int), regionalCuisine (string), spiceLevel (string), cookware (array of strings), instructions (array of strings), suggestedSubstitutions (array of strings), ingredients (array of objects with name (string), quantity (number), unit (string)).")
         }
 

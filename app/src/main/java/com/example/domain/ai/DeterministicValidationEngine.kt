@@ -49,7 +49,7 @@ object DeterministicValidationEngine {
                 (allergy == "gluten" && IngredientNormalizer.isGluten(comp)) ||
                 (allergy == "dairy" && IngredientNormalizer.isDairy(comp)) ||
                 (allergy == "peanut" && (comp.contains("groundnut") || comp.contains("mungfali"))) ||
-                (allergy == "egg" && (comp.contains("egg") || comp.contains("anda")))
+                (allergy == "egg" && IngredientNormalizer.isEgg(comp))
             }
             if (matched) {
                 hardIssues.add("Contains declared allergen: ${allergy.replaceFirstChar { it.uppercase() }}")
@@ -67,27 +67,39 @@ object DeterministicValidationEngine {
         // 3. DIETARY PATTERNS
         when (dietaryPattern) {
             "vegan" -> {
+                val hasMeat = allComponents.any { IngredientNormalizer.isMeatOrSeafood(it) }
                 val hasDairy = allComponents.any { IngredientNormalizer.isDairy(it) }
-                val hasEgg = allComponents.any { it.contains("egg") || it.contains("anda") }
-                val hasHoney = allComponents.any { it.contains("honey") || it.contains("shehad") }
+                val hasEgg = allComponents.any { IngredientNormalizer.isEgg(it) }
+                val hasHoney = allComponents.any { IngredientNormalizer.isHoney(it) }
+                if (hasMeat) hardIssues.add("Contains meat or seafood (incompatible with Vegan preference).")
                 if (hasDairy) hardIssues.add("Contains dairy ingredients (incompatible with Vegan preference).")
                 if (hasEgg) hardIssues.add("Contains egg (incompatible with Vegan preference).")
                 if (hasHoney) hardIssues.add("Contains honey (incompatible with Vegan preference).")
             }
             "jain" -> {
+                val hasMeat = allComponents.any { IngredientNormalizer.isMeatOrSeafood(it) }
                 val hasRoots = allComponents.any { IngredientNormalizer.isRootVegetable(it) }
-                val hasEgg = allComponents.any { it.contains("egg") || it.contains("anda") }
+                val hasEgg = allComponents.any { IngredientNormalizer.isEgg(it) }
+                if (hasMeat) hardIssues.add("Contains non-vegetarian ingredients (incompatible with Jain diet).")
                 if (hasRoots) hardIssues.add("Contains underground root vegetables/tubers (onion/garlic/potato), incompatible with Jain diet.")
                 if (hasEgg) hardIssues.add("Contains egg (incompatible with Jain diet).")
             }
-            "vegetarian" -> {
-                val hasEgg = allComponents.any { it.contains("egg") || it.contains("anda") }
-                val hasMeat = allComponents.any { it.contains("chicken") || it.contains("mutton") || it.contains("fish") || it.contains("meat") }
+            "vegetarian", "veg" -> {
+                val hasEgg = allComponents.any { IngredientNormalizer.isEgg(it) }
+                val hasMeat = allComponents.any { IngredientNormalizer.isMeatOrSeafood(it) }
                 if (hasEgg) hardIssues.add("Contains egg (incompatible with pure vegetarian diet).")
                 if (hasMeat) hardIssues.add("Contains non-vegetarian ingredients (incompatible with vegetarian diet).")
             }
+            "eggetarian" -> {
+                val hasMeat = allComponents.any { IngredientNormalizer.isMeatOrSeafood(it) }
+                if (hasMeat) hardIssues.add("Contains meat or seafood (incompatible with Eggetarian diet).")
+            }
             "sattvic" -> {
+                val hasMeat = allComponents.any { IngredientNormalizer.isMeatOrSeafood(it) }
+                val hasEgg = allComponents.any { IngredientNormalizer.isEgg(it) }
                 val hasOnionGarlic = allComponents.any { it.contains("onion") || it.contains("garlic") || it.contains("pyaaz") || it.contains("lehsun") }
+                if (hasMeat) hardIssues.add("Contains meat or seafood (incompatible with Sattvic diet).")
+                if (hasEgg) hardIssues.add("Contains egg (incompatible with Sattvic diet).")
                 if (hasOnionGarlic) cautions.add("Contains tamasic elements (onion/garlic). Traditional sattvic guidelines suggest substituting with hing (asafoetida) & cumin.")
             }
         }
@@ -173,7 +185,7 @@ object DeterministicValidationEngine {
                     (allergy == "gluten" && IngredientNormalizer.isGluten(ingLower)) ||
                     (allergy == "dairy" && IngredientNormalizer.isDairy(ingLower)) ||
                     (allergy == "peanut" && (ingLower.contains("groundnut") || ingLower.contains("mungfali"))) ||
-                    (allergy == "egg" && (ingLower.contains("egg") || ingLower.contains("anda")))
+                    (allergy == "egg" && IngredientNormalizer.isEgg(ingLower))
                 if (isMatch) {
                     isBlocked = true
                     validationNotes.add("Contains declared allergen '${allergy.replaceFirstChar { it.uppercase() }}' in ingredient: ${ing.name}")
@@ -197,23 +209,72 @@ object DeterministicValidationEngine {
             }
         }
 
-        // 3. DIETARY PATTERN VALIDATION
+        // 3. DIETARY PATTERN VALIDATION (Strict across recipe name, description, and ingredients)
+        val recipeDietScanFields = proposal.ingredients.map { it.name } + listOf(proposal.name, proposal.description)
         if (!isBlocked) {
             when (dietaryPattern) {
-                "vegan" -> {
-                    for (ing in proposal.ingredients) {
-                        if (IngredientNormalizer.isDairy(ing.name)) {
+                "vegetarian", "veg", "sattvic" -> {
+                    for (text in recipeDietScanFields) {
+                        if (IngredientNormalizer.isMeatOrSeafood(text)) {
                             isBlocked = true
-                            validationNotes.add("Incompatible with Vegan diet (contains dairy: ${ing.name})")
+                            validationNotes.add("Incompatible with Vegetarian diet (contains non-veg item: $text)")
+                            break
+                        }
+                        if (IngredientNormalizer.isEgg(text)) {
+                            isBlocked = true
+                            validationNotes.add("Incompatible with Vegetarian diet (contains egg: $text)")
+                            break
+                        }
+                    }
+                }
+                "vegan" -> {
+                    for (text in recipeDietScanFields) {
+                        if (IngredientNormalizer.isMeatOrSeafood(text)) {
+                            isBlocked = true
+                            validationNotes.add("Incompatible with Vegan diet (contains non-veg item: $text)")
+                            break
+                        }
+                        if (IngredientNormalizer.isEgg(text)) {
+                            isBlocked = true
+                            validationNotes.add("Incompatible with Vegan diet (contains egg: $text)")
+                            break
+                        }
+                        if (IngredientNormalizer.isDairy(text)) {
+                            isBlocked = true
+                            validationNotes.add("Incompatible with Vegan diet (contains dairy: $text)")
+                            break
+                        }
+                        if (IngredientNormalizer.isHoney(text)) {
+                            isBlocked = true
+                            validationNotes.add("Incompatible with Vegan diet (contains honey: $text)")
                             break
                         }
                     }
                 }
                 "jain" -> {
-                    for (ing in proposal.ingredients) {
-                        if (IngredientNormalizer.isRootVegetable(ing.name)) {
+                    for (text in recipeDietScanFields) {
+                        if (IngredientNormalizer.isMeatOrSeafood(text)) {
                             isBlocked = true
-                            validationNotes.add("Incompatible with Jain diet (contains root vegetable: ${ing.name})")
+                            validationNotes.add("Incompatible with Jain diet (contains non-veg item: $text)")
+                            break
+                        }
+                        if (IngredientNormalizer.isEgg(text)) {
+                            isBlocked = true
+                            validationNotes.add("Incompatible with Jain diet (contains egg: $text)")
+                            break
+                        }
+                        if (IngredientNormalizer.isRootVegetable(text)) {
+                            isBlocked = true
+                            validationNotes.add("Incompatible with Jain diet (contains root vegetable: $text)")
+                            break
+                        }
+                    }
+                }
+                "eggetarian" -> {
+                    for (text in recipeDietScanFields) {
+                        if (IngredientNormalizer.isMeatOrSeafood(text)) {
+                            isBlocked = true
+                            validationNotes.add("Incompatible with Eggetarian diet (contains meat/seafood: $text)")
                             break
                         }
                     }
@@ -321,15 +382,28 @@ object DeterministicValidationEngine {
             validationNotes.add("Passed deterministic safety, allergen, and dietary checks.")
         }
 
+        val hasMeatOrSeafood = recipeDietScanFields.any { IngredientNormalizer.isMeatOrSeafood(it) }
+        val hasEgg = recipeDietScanFields.any { IngredientNormalizer.isEgg(it) }
+        val hasDairy = recipeDietScanFields.any { IngredientNormalizer.isDairy(it) }
+        val hasHoney = recipeDietScanFields.any { IngredientNormalizer.isHoney(it) }
+        val hasRoots = recipeDietScanFields.any { IngredientNormalizer.isRootVegetable(it) }
+
         val dietaryTags = mutableListOf<String>()
-        if (proposal.ingredients.none { IngredientNormalizer.isDairy(it.name) }) dietaryTags.add("Vegan")
-        if (proposal.ingredients.none { IngredientNormalizer.isRootVegetable(it.name) }) dietaryTags.add("Jain-friendly")
-        dietaryTags.add("Vegetarian")
+        if (!hasMeatOrSeafood && !hasEgg) {
+            dietaryTags.add("Vegetarian")
+            if (!hasDairy && !hasHoney) dietaryTags.add("Vegan")
+            if (!hasRoots) dietaryTags.add("Jain-friendly")
+        } else if (!hasMeatOrSeafood && hasEgg) {
+            dietaryTags.add("Eggetarian")
+        } else {
+            dietaryTags.add("Non-vegetarian")
+        }
         if (proposal.ingredients.none { IngredientNormalizer.isGluten(it.name) }) dietaryTags.add("Gluten-free")
 
         val allergenTags = mutableListOf<String>()
         if (proposal.ingredients.any { IngredientNormalizer.isGluten(it.name) }) allergenTags.add("Gluten")
-        if (proposal.ingredients.any { IngredientNormalizer.isDairy(it.name) }) allergenTags.add("Dairy")
+        if (hasDairy) allergenTags.add("Dairy")
+        if (hasEgg) allergenTags.add("Egg")
 
         return ValidatedRecipe(
             recipeId = recipeId,

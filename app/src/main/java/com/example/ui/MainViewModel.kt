@@ -28,12 +28,15 @@ import com.example.domain.ai.AiOrchestrator
 import com.example.domain.ai.ChatMessage
 import com.example.domain.ai.ValidatedRecipe
 import com.example.ui.i18n.AppLanguage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -202,16 +205,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
-        // Pre-seed data check
+        // Pre-seed data check on IO dispatcher
         viewModelScope.launch {
-            if (database.foodDao().getCount() == 0) {
-                database.foodDao().insertAllFoods(PreloadedData.foods)
-            }
-            if (database.recipeDao().getCount() == 0) {
-                database.recipeDao().insertAllRecipes(PreloadedData.recipes)
-            }
-            if (database.feedbackDao().getAllFeedbacks().isEmpty()) {
-                database.feedbackDao().insertAllFeedbacks(PreloadedData.sampleFeedbacks)
+            withContext(Dispatchers.IO) {
+                if (database.foodDao().getCount() < PreloadedData.foods.size) {
+                    database.foodDao().insertAllFoods(PreloadedData.foods)
+                }
+                if (database.recipeDao().getCount() < PreloadedData.recipes.size) {
+                    database.recipeDao().insertAllRecipes(PreloadedData.recipes)
+                }
+                if (database.feedbackDao().getAllFeedbacks().isEmpty()) {
+                    database.feedbackDao().insertAllFeedbacks(PreloadedData.sampleFeedbacks)
+                }
             }
             refreshFeedbacks()
             checkExistingSession()
@@ -256,48 +261,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _snackbarMessage.value = msg
     }
 
-    fun refreshTodayData() {
+    private var refreshJob: Job? = null
+    private var lastCloudSyncMs: Long = 0L
+
+    fun refreshTodayData(forceCloudSync: Boolean = false) {
         val uid = _activeUserId.value ?: return
         val date = _currentDate.value
-        viewModelScope.launch {
-            // 1. Immediately display local data so UI is responsive
-            val user = authRepo.getUser(uid)
-            _currentUser.value = user
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            // 1. Immediately display local data from Room on IO dispatcher
+            loadLocalTodayState(uid, date)
 
-            val profile = dietRepo.getProfile(uid)
-            _currentUserProfile.value = profile
-
-            val meals = database.mealLogDao().getMealLogsForDate(uid, date)
-            _todayMealLogs.value = meals
-
-            val recents = database.mealLogDao().getMealLogsForDate(uid, date)
-            _recentMeals.value = recents
-
-            val waterLogs = database.waterLogDao().getWaterLogsBetweenDates(uid, date, date)
-            _todayWaterLogs.value = waterLogs
-
-            val activity = database.activityLogDao().getActivityLogForDate(uid, date)
-            _todayActivityLog.value = activity
-
-            loadWeeklyTrends()
-
-            // 2. Asynchronously pull updates from Cloud Firestore (to fetch meals/water logged on mobile phone)
+            // 2. Pull Cloud Firestore updates (throttled unless explicitly forced by user)
+            val now = System.currentTimeMillis()
+            if (!forceCloudSync && (now - lastCloudSyncMs) < 5_000L) {
+                return@launch
+            }
             try {
-                syncManager.pullAllUserDataIntoRoom(uid, database)
-
-                // Refresh state after cloud sync
-                _currentUser.value = authRepo.getUser(uid)
-                _currentUserProfile.value = dietRepo.getProfile(uid)
-                _todayMealLogs.value = database.mealLogDao().getMealLogsForDate(uid, date)
-                _recentMeals.value = database.mealLogDao().getMealLogsForDate(uid, date)
-                _todayWaterLogs.value = database.waterLogDao().getWaterLogsBetweenDates(uid, date, date)
-                _todayActivityLog.value = database.activityLogDao().getActivityLogForDate(uid, date)
-                loadWeeklyTrends()
+                withContext(Dispatchers.IO) {
+                    syncManager.pullAllUserDataIntoRoom(uid, database)
+                }
+                lastCloudSyncMs = System.currentTimeMillis()
+                loadLocalTodayState(uid, date)
             } catch (e: Exception) {
                 android.util.Log.w("MainViewModel", "Background cloud sync failed: ${e.message}")
             }
         }
     }
+
+    private suspend fun loadLocalTodayState(uid: String, date: String) {
+        val (user, profile, meals, waterLogs, activity) = withContext(Dispatchers.IO) {
+            val u = authRepo.getUser(uid)
+            val p = dietRepo.getProfile(uid)
+            val m = database.mealLogDao().getMealLogsForDate(uid, date)
+            val w = database.waterLogDao().getWaterLogsBetweenDates(uid, date, date)
+            val a = database.activityLogDao().getActivityLogForDate(uid, date)
+            LocalTodaySnapshot(u, p, m, w, a)
+        }
+        _currentUser.value = user
+        _currentUserProfile.value = profile
+        _todayMealLogs.value = meals
+        _recentMeals.value = meals
+        _todayWaterLogs.value = waterLogs
+        _todayActivityLog.value = activity
+
+        loadWeeklyTrends()
+    }
+
+    private data class LocalTodaySnapshot(
+        val user: UserEntity?,
+        val profile: UserProfileEntity?,
+        val meals: List<MealLogEntity>,
+        val waterLogs: List<WaterLogEntity>,
+        val activity: ActivityLogEntity?
+    )
 
     fun handleChangePassword(oldPass: String, newPass: String, onResult: (Boolean, String) -> Unit) {
         val uid = _activeUserId.value ?: return onResult(false, "No active user.")
@@ -594,28 +611,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // WEEKLY TRENDS
+    // WEEKLY TRENDS (3 batched SQLite range queries instead of 21 per-day queries)
     private suspend fun loadWeeklyTrends() {
         val uid = _activeUserId.value ?: return
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-        val dayFmt = SimpleDateFormat("EEE", Locale.getDefault())
+        val trends = withContext(Dispatchers.IO) {
+            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+            val dayFmt = SimpleDateFormat("EEE", Locale.getDefault())
 
-        val trends = mutableListOf<DayTrend>()
-        for (i in 6 downTo 0) {
-            val cal = Calendar.getInstance()
-            cal.add(Calendar.DAY_OF_YEAR, -i)
-            val dStr = sdf.format(cal.time)
-            val dayName = if (i == 0) "Today" else dayFmt.format(cal.time)
+            val dateSlots = (6 downTo 0).map { daysAgo ->
+                val cal = Calendar.getInstance()
+                cal.add(Calendar.DAY_OF_YEAR, -daysAgo)
+                val dateStr = sdf.format(cal.time)
+                val dayLabel = if (daysAgo == 0) "Today" else dayFmt.format(cal.time)
+                Pair(dateStr, dayLabel)
+            }
 
-            val meals = database.mealLogDao().getMealLogsForDate(uid, dStr)
-            val water = database.waterLogDao().getWaterLogsBetweenDates(uid, dStr, dStr)
-            val activity = database.activityLogDao().getActivityLogForDate(uid, dStr)
+            val startDate = dateSlots.first().first
+            val endDate = dateSlots.last().first
 
-            val dayCal = meals.sumOf { (it.calories ?: 0f).toDouble() }.toFloat()
-            val dayWater = water.sumOf { it.amountMl }
-            val daySteps = activity?.steps ?: 0
+            val mealsByDate = database.mealLogDao()
+                .getMealLogsBetweenDates(uid, startDate, endDate)
+                .groupBy { it.dateString }
+            val waterByDate = database.waterLogDao()
+                .getWaterLogsBetweenDates(uid, startDate, endDate)
+                .groupBy { it.dateString }
+            val activityByDate = database.activityLogDao()
+                .getActivityLogsBetweenDates(uid, startDate, endDate)
+                .associateBy { it.dateString }
 
-            trends.add(
+            dateSlots.map { (dStr, dayName) ->
+                val dayCal = mealsByDate[dStr]?.sumOf { (it.calories ?: 0f).toDouble() }?.toFloat() ?: 0f
+                val dayWater = waterByDate[dStr]?.sumOf { it.amountMl } ?: 0
+                val daySteps = activityByDate[dStr]?.steps ?: 0
                 DayTrend(
                     dayLabel = dayName,
                     dateString = dStr,
@@ -623,7 +650,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     waterMl = dayWater,
                     steps = daySteps
                 )
-            )
+            }
         }
         _weeklyTrends.value = trends
     }
@@ -697,19 +724,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var recipeRefreshCounter = 0
+
     fun generateAiPersonalizedRecipes(
         mealType: String = "Lunch",
         maxTimeMinutes: Int = 30,
-        spiceLevel: String = "Medium"
+        spiceLevel: String = "Medium",
+        isRefresh: Boolean = false
     ) {
         viewModelScope.launch {
+            val previousRecipes = (_recipeGenerationState.value as? AiRecipeUiState.Success)
+                ?.recipes
+                ?.map { it.name }
+                ?.toSet()
+                .orEmpty()
+            val excludeNames = if (isRefresh) previousRecipes else emptySet()
+            val seed = if (isRefresh) {
+                recipeRefreshCounter += 1
+                recipeRefreshCounter
+            } else {
+                0
+            }
+
             _recipeGenerationState.value = AiRecipeUiState.Loading
             val profile = _currentUserProfile.value
             val result = aiOrchestrator.generatePersonalizedRecipes(
                 profile = profile,
                 mealType = mealType,
                 maxTimeMinutes = maxTimeMinutes,
-                spiceLevel = spiceLevel
+                spiceLevel = spiceLevel,
+                excludeRecipeNames = excludeNames,
+                variationSeed = seed,
+                desiredCount = 4
             )
             result.fold(
                 onSuccess = { recipes ->
@@ -724,6 +770,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         error.localizedMessage ?: "Recipe generation failed. Please try again."
                     )
                 }
+            )
+        }
+    }
+
+    fun swapSingleAiRecipe(
+        recipeToReplace: ValidatedRecipe,
+        mealType: String = "Lunch",
+        maxTimeMinutes: Int = 30,
+        spiceLevel: String = "Medium"
+    ) {
+        val currentState = _recipeGenerationState.value as? AiRecipeUiState.Success ?: return
+        val currentRecipes = currentState.recipes
+        val targetIndex = currentRecipes.indexOfFirst { it.recipeId == recipeToReplace.recipeId }
+        if (targetIndex == -1) return
+
+        recipeRefreshCounter += 1
+        val currentNames = currentRecipes.map { it.name }.toSet()
+        val replacement = aiOrchestrator.pickReplacementRecipe(
+            profile = _currentUserProfile.value,
+            mealType = mealType,
+            maxTimeMinutes = maxTimeMinutes,
+            spiceLevel = spiceLevel,
+            excludeRecipeNames = currentNames,
+            variationSeed = recipeRefreshCounter
+        )
+
+        if (replacement != null && replacement.name != recipeToReplace.name) {
+            val updated = currentRecipes.toMutableList()
+            updated[targetIndex] = replacement
+            _recipeGenerationState.value = AiRecipeUiState.Success(updated)
+        } else {
+            // If local pool is exhausted, refresh the full set via AI
+            generateAiPersonalizedRecipes(
+                mealType = mealType,
+                maxTimeMinutes = maxTimeMinutes,
+                spiceLevel = spiceLevel,
+                isRefresh = true
             )
         }
     }

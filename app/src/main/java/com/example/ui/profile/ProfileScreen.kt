@@ -63,12 +63,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,8 +83,8 @@ import com.example.ui.MainViewModel
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(viewModel: MainViewModel) {
-    val profile by viewModel.currentUserProfile.collectAsState()
-    val currentUser by viewModel.currentUser.collectAsState()
+    val profile by viewModel.currentUserProfile.collectAsStateWithLifecycle()
+    val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
 
     var showMethodologyDialog by remember { mutableStateOf(false) }
     var showAllergiesDialog by remember { mutableStateOf(false) }
@@ -106,19 +106,21 @@ fun ProfileScreen(viewModel: MainViewModel) {
     var newPass by remember { mutableStateOf("") }
     var passChangeError by remember { mutableStateOf<String?>(null) }
 
-    val firebaseAuthUser = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
-    val displayUserName = currentUser?.fullName?.takeIf { it.isNotBlank() && it != "Mindful User" }
-        ?: firebaseAuthUser?.displayName?.takeIf { it.isNotBlank() }
-        ?: currentUser?.email?.substringBefore("@")?.replace(".", " ")?.split(" ")?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
-        ?: firebaseAuthUser?.email?.substringBefore("@")?.replace(".", " ")?.split(" ")?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
-        ?: "Mindful User"
-
-    val displayUserEmail = currentUser?.email?.takeIf { it.isNotBlank() }
-        ?: firebaseAuthUser?.email
-        ?: ""
+    val (displayUserName, displayUserEmail) = remember(currentUser) {
+        val firebaseAuthUser = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+        val name = currentUser?.fullName?.takeIf { it.isNotBlank() && it != "Mindful User" }
+            ?: firebaseAuthUser?.displayName?.takeIf { it.isNotBlank() }
+            ?: currentUser?.email?.substringBefore("@")?.replace(".", " ")?.split(" ")?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+            ?: firebaseAuthUser?.email?.substringBefore("@")?.replace(".", " ")?.split(" ")?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+            ?: "Mindful User"
+        val email = currentUser?.email?.takeIf { it.isNotBlank() }
+            ?: firebaseAuthUser?.email
+            ?: ""
+        Pair(name, email)
+    }
 
     val strings = LocalAppStrings.current
-    val currentLang by viewModel.currentLanguage.collectAsState()
+    val currentLang by viewModel.currentLanguage.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         viewModel.refreshTodayData()

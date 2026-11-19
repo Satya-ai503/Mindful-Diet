@@ -44,12 +44,12 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,9 +72,9 @@ import com.example.ui.theme.MindfulTurmeric
 @Composable
 fun MealsScreen(viewModel: MainViewModel) {
     val strings = LocalAppStrings.current
-    val profile by viewModel.currentUserProfile.collectAsState()
-    val allRecipes by viewModel.allRecipes.collectAsState()
-    val allFoods by viewModel.allFoods.collectAsState()
+    val profile by viewModel.currentUserProfile.collectAsStateWithLifecycle()
+    val allRecipes by viewModel.allRecipes.collectAsStateWithLifecycle()
+    val allFoods by viewModel.allFoods.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Recipe Library, 1 = Food-Fit Assessment
 
@@ -88,22 +88,30 @@ fun MealsScreen(viewModel: MainViewModel) {
     var foodSearchQuery by remember { mutableStateOf("") }
 
     // Detail dialog states
-    val selectedRecipeDetail by viewModel.selectedRecipeForDetail.collectAsState()
-    val selectedFoodFit by viewModel.selectedFoodForFitAssessment.collectAsState()
+    val selectedRecipeDetail by viewModel.selectedRecipeForDetail.collectAsStateWithLifecycle()
+    val selectedFoodFit by viewModel.selectedFoodForFitAssessment.collectAsStateWithLifecycle()
 
     // Deterministic evaluation of all recipes
     val evaluatedRecipes = remember(allRecipes, profile) {
         RecipeRecommendationEngine.getRecommendedRecipes(allRecipes, profile)
     }
 
-    // Filtered recipes
-    val filteredRecipes = evaluatedRecipes.filter { eval ->
-        val rec = eval.recipe
-        val matchRegion = selectedRegionFilter == "All" || rec.regionalCuisine.contains(selectedRegionFilter, ignoreCase = true)
-        val matchMealType = selectedMealTypeFilter == "All" || rec.mealType.equals(selectedMealTypeFilter, ignoreCase = true)
-        val matchSpice = selectedSpiceFilter == "All" || rec.spiceLevel.equals(selectedSpiceFilter, ignoreCase = true)
-        val matchPantry = !onlyPantryAvailable || eval.pantryMatchPercent >= 60
-        matchRegion && matchMealType && matchSpice && matchPantry
+    // Filtered recipes (memoized)
+    val filteredRecipes = remember(
+        evaluatedRecipes,
+        selectedRegionFilter,
+        selectedMealTypeFilter,
+        selectedSpiceFilter,
+        onlyPantryAvailable
+    ) {
+        evaluatedRecipes.filter { eval ->
+            val rec = eval.recipe
+            val matchRegion = selectedRegionFilter == "All" || rec.regionalCuisine.contains(selectedRegionFilter, ignoreCase = true)
+            val matchMealType = selectedMealTypeFilter == "All" || rec.mealType.equals(selectedMealTypeFilter, ignoreCase = true)
+            val matchSpice = selectedSpiceFilter == "All" || rec.spiceLevel.equals(selectedSpiceFilter, ignoreCase = true)
+            val matchPantry = !onlyPantryAvailable || eval.pantryMatchPercent >= 60
+            matchRegion && matchMealType && matchSpice && matchPantry
+        }
     }
 
     Column(
@@ -431,11 +439,13 @@ fun MealsScreen(viewModel: MainViewModel) {
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                val foodsToDisplay = allFoods.filter {
-                    foodSearchQuery.isEmpty() ||
+                val foodsToDisplay = remember(allFoods, foodSearchQuery) {
+                    allFoods.filter {
+                        foodSearchQuery.isEmpty() ||
                             it.name.contains(foodSearchQuery, ignoreCase = true) ||
                             it.regionalNames.contains(foodSearchQuery, ignoreCase = true) ||
                             it.category.contains(foodSearchQuery, ignoreCase = true)
+                    }
                 }
 
                 foodsToDisplay.forEach { food ->

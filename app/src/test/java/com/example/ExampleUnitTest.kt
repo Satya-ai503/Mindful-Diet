@@ -689,6 +689,132 @@ class ExampleUnitTest {
         val (omniAssessment, _) = biryaniOmniResult.getOrThrow()
         assertEquals(FitVerdict.GOOD_FIT, omniAssessment.verdict)
     }
+
+    @Test
+    fun testVegetarianRecipeSynthesisBlocksNonVegReturnsFourAndRefreshes() = kotlinx.coroutines.runBlocking {
+        // Simulate an AI provider returning only 2 recipes, one of which is non-veg (Chicken Curry) and one Egg Bhurji
+        val nonVegAiProvider = object : com.example.domain.ai.AiProvider {
+            override suspend fun proposeFoodFit(request: com.example.domain.ai.AiFoodFitRequest): Result<com.example.domain.ai.AiFoodFitProposal> {
+                return Result.failure(Exception("Unused"))
+            }
+
+            override suspend fun proposeRecipes(promptContext: String, count: Int): Result<List<com.example.domain.ai.AiRecipeProposal>> {
+                return Result.success(
+                    listOf(
+                        com.example.domain.ai.AiRecipeProposal(
+                            name = "Butter Chicken Masala",
+                            description = "Rich chicken gravy",
+                            ingredients = listOf(
+                                com.example.domain.ai.AiIngredientItem(name = "Chicken Breast", quantity = 200f, unit = "g"),
+                                com.example.domain.ai.AiIngredientItem(name = "Tomato", quantity = 100f, unit = "g")
+                            ),
+                            cookware = listOf("Kadai"),
+                            instructions = listOf("Cook chicken with spices"),
+                            prepTimeMinutes = 10,
+                            cookTimeMinutes = 20,
+                            servings = 2,
+                            regionalCuisine = "North Indian",
+                            spiceLevel = "Medium",
+                            suggestedSubstitutions = emptyList()
+                        ),
+                        com.example.domain.ai.AiRecipeProposal(
+                            name = "Masala Egg Bhurji",
+                            description = "Spiced scrambled eggs",
+                            ingredients = listOf(
+                                com.example.domain.ai.AiIngredientItem(name = "Farm Eggs", quantity = 2f, unit = "piece"),
+                                com.example.domain.ai.AiIngredientItem(name = "Onion", quantity = 1f, unit = "piece")
+                            ),
+                            cookware = listOf("Kadai"),
+                            instructions = listOf("Scramble eggs in kadai"),
+                            prepTimeMinutes = 5,
+                            cookTimeMinutes = 10,
+                            servings = 1,
+                            regionalCuisine = "North Indian",
+                            spiceLevel = "Medium",
+                            suggestedSubstitutions = emptyList()
+                        )
+                    )
+                )
+            }
+
+            override suspend fun sendConversationalMessage(history: List<com.example.domain.ai.ChatMessage>, prompt: String, context: String): Result<String> {
+                return Result.failure(Exception("Unused"))
+            }
+        }
+
+        val vegProfile = UserProfileEntity(
+            userId = "veg_user",
+            dietaryPattern = "Vegetarian",
+            allergies = "",
+            confirmedEquipment = "Kadai,Tawa,Pressure Cooker"
+        )
+        val orchestrator = com.example.domain.ai.AiOrchestrator(
+            context = null,
+            firebaseProvider = nonVegAiProvider,
+            directProvider = nonVegAiProvider
+        )
+
+        val firstBatch = orchestrator.generatePersonalizedRecipes(
+            profile = vegProfile,
+            mealType = "Lunch",
+            maxTimeMinutes = 30,
+            spiceLevel = "Medium"
+        ).getOrThrow()
+
+        // Must return 4 distinct recipes, and ZERO non-veg or egg recipes
+        assertEquals(4, firstBatch.size)
+        assertEquals(4, firstBatch.map { it.name }.distinct().size)
+        firstBatch.forEach { recipe ->
+            assertTrue(recipe.validationStatus != com.example.domain.ai.ValidationStatus.BLOCKED)
+            assertFalse(com.example.domain.ai.IngredientNormalizer.isMeatOrSeafood(recipe.name))
+            assertFalse(com.example.domain.ai.IngredientNormalizer.isEgg(recipe.name))
+            recipe.ingredients.forEach { ing ->
+                assertFalse("Unexpected meat/seafood ingredient ${ing.name}", com.example.domain.ai.IngredientNormalizer.isMeatOrSeafood(ing.name))
+                assertFalse("Unexpected egg ingredient ${ing.name}", com.example.domain.ai.IngredientNormalizer.isEgg(ing.name))
+            }
+        }
+
+        // Refreshing with previous batch excluded must return different vegetarian recipes
+        val firstNames = firstBatch.map { it.name }.toSet()
+        val refreshedBatch = orchestrator.generatePersonalizedRecipes(
+            profile = vegProfile,
+            mealType = "Lunch",
+            maxTimeMinutes = 30,
+            spiceLevel = "Medium",
+            excludeRecipeNames = firstNames,
+            variationSeed = 1
+        ).getOrThrow()
+
+        assertEquals(4, refreshedBatch.size)
+        assertTrue(refreshedBatch.map { it.name }.toSet() != firstNames)
+
+        // Single-recipe swap returns a compliant recipe not in current batch
+        val replacement = orchestrator.pickReplacementRecipe(
+            profile = vegProfile,
+            mealType = "Lunch",
+            maxTimeMinutes = 30,
+            spiceLevel = "Medium",
+            excludeRecipeNames = firstNames,
+            variationSeed = 1
+        )
+        assertNotNull(replacement)
+        assertFalse(replacement!!.name in firstNames)
+        assertFalse(com.example.domain.ai.IngredientNormalizer.isEgg(replacement.name))
+        assertFalse(com.example.domain.ai.IngredientNormalizer.isMeatOrSeafood(replacement.name))
+    }
+
+    @Test
+    fun testWordBoundaryDietDetectionAvoidsFalsePositives() {
+        assertFalse(com.example.domain.ai.IngredientNormalizer.isEgg("Eggplant (Baingan)"))
+        assertTrue(com.example.domain.ai.IngredientNormalizer.isEgg("2 Farm Eggs"))
+        assertTrue(com.example.domain.ai.IngredientNormalizer.isEgg("Anda Bhurji"))
+
+        assertFalse(com.example.domain.ai.IngredientNormalizer.isMeatOrSeafood("Gujarati Khaman Dhokla"))
+        assertFalse(com.example.domain.ai.IngredientNormalizer.isMeatOrSeafood("Paneer Tikka"))
+        assertTrue(com.example.domain.ai.IngredientNormalizer.isMeatOrSeafood("Butter Chicken"))
+        assertTrue(com.example.domain.ai.IngredientNormalizer.isMeatOrSeafood("Fish Curry"))
+        assertTrue(com.example.domain.ai.IngredientNormalizer.isMeatOrSeafood("Mutton Rogan Josh"))
+    }
 }
 
 

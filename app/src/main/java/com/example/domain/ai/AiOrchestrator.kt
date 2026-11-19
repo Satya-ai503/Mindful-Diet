@@ -319,22 +319,41 @@ class AiOrchestrator(
      * Executes Personalized Recipe Generation pipeline with dual-layer fallback:
      * Builds sanitized user context -> AI generates structured candidates ->
      * Deterministic Rule Engine validates allergens, diet, cookware, pantry ->
-     * Nutrition Engine calculates ICMR macros -> Returns approved recipes.
-     * If cloud providers are unreachable, falls back to personalized ICMR-validated recipes.
+     * Strictly removes BLOCKED (non-veg / allergen / incompatible) recipes ->
+     * Tops up with compliant ICMR-validated recipes to guarantee [desiredCount] recipes.
      */
     suspend fun generatePersonalizedRecipes(
         profile: UserProfileEntity?,
         mealType: String = "Lunch",
         maxTimeMinutes: Int = 30,
-        spiceLevel: String = "Medium"
+        spiceLevel: String = "Medium",
+        excludeRecipeNames: Set<String> = emptySet(),
+        variationSeed: Int = 0,
+        desiredCount: Int = 4
     ): Result<List<ValidatedRecipe>> {
+        val targetCount = desiredCount.coerceAtLeast(3)
+        val effectiveDiet = profile?.dietaryPattern?.trim()?.ifBlank { "Vegetarian" } ?: "Vegetarian"
+        val dietRule = when (effectiveDiet.lowercase(Locale.ROOT)) {
+            "vegetarian", "veg", "sattvic" ->
+                "STRICT DIETARY RULE (NON-NEGOTIABLE): User is STRICTLY VEGETARIAN. Every recipe MUST be 100% vegetarian. ABSOLUTELY NO chicken, mutton, lamb, fish, prawns, seafood, meat, or eggs."
+            "vegan" ->
+                "STRICT DIETARY RULE (NON-NEGOTIABLE): User is STRICTLY VEGAN. Every recipe MUST be 100% plant-based. ABSOLUTELY NO meat, fish, seafood, eggs, dairy, paneer, ghee, butter, curd, milk, or honey."
+            "jain" ->
+                "STRICT DIETARY RULE (NON-NEGOTIABLE): User follows a STRICT JAIN diet. ABSOLUTELY NO meat, fish, seafood, eggs, onion, garlic, potato, carrot, radish, ginger, or root vegetables."
+            "eggetarian" ->
+                "STRICT DIETARY RULE (NON-NEGOTIABLE): User is EGGETARIAN. Vegetarian ingredients and eggs are allowed, but ABSOLUTELY NO chicken, mutton, lamb, fish, prawns, seafood, or meat."
+            else ->
+                "User Diet: $effectiveDiet"
+        }
+
         val promptContext = buildString {
             appendLine("Target Meal: $mealType")
             appendLine("Maximum Cooking Time: $maxTimeMinutes minutes")
             appendLine("Desired Spice Level: $spiceLevel")
+            appendLine("User Diet: $effectiveDiet")
+            appendLine(dietRule)
 
             if (profile != null) {
-                appendLine("User Diet: ${profile.dietaryPattern}")
                 if (profile.regionalPreferences.isNotBlank()) {
                     appendLine("Regional Preferences: ${profile.regionalPreferences}")
                 }
@@ -354,50 +373,96 @@ class AiOrchestrator(
                     appendLine("Wellness Goals: ${profile.goals}")
                 }
             } else {
-                appendLine("Diet: Vegetarian, Cookware: Kadhai, Pan, Tawa")
+                appendLine("Cookware: Kadhai, Pan, Tawa, Pressure Cooker")
+            }
+
+            if (excludeRecipeNames.isNotEmpty()) {
+                appendLine("Previously Shown Recipes (DO NOT REPEAT ANY OF THESE — provide fresh, different dishes): ${excludeRecipeNames.joinToString(", ")}")
+            }
+            if (variationSeed > 0) {
+                appendLine("Refresh Variation #$variationSeed: Choose different regional combinations and distinct main ingredients than prior suggestions.")
             }
         }
 
-        val fbResult = firebaseProvider.proposeRecipes(promptContext, count = 3)
-        val aiResult = if (fbResult.isSuccess && fbResult.getOrNull()?.isNotEmpty() == true) {
-            fbResult
+        val fbResult = firebaseProvider.proposeRecipes(promptContext, count = targetCount)
+        val aiProposals = if (fbResult.isSuccess && fbResult.getOrNull()?.isNotEmpty() == true) {
+            fbResult.getOrNull().orEmpty()
         } else {
             val fbError = fbResult.exceptionOrNull()
             Log.w(TAG, "Firebase AI Recipe generation failed: ${fbError?.message}. Falling back to direct Gemini API key...", fbError)
 
-            val directResult = directProvider.proposeRecipes(promptContext, count = 3)
+            val directResult = directProvider.proposeRecipes(promptContext, count = targetCount)
             if (directResult.isSuccess && directResult.getOrNull()?.isNotEmpty() == true) {
-                directResult
+                directResult.getOrNull().orEmpty()
             } else {
                 val directError = directResult.exceptionOrNull()
                 Log.w(TAG, "Direct Gemini Recipe generation failed (${directError?.message}). Using deterministic ICMR recipe synthesis.")
-                val fallbackValidated = buildDeterministicPersonalizedRecipes(
-                    profile = profile,
-                    mealType = mealType,
-                    maxTimeMinutes = maxTimeMinutes,
-                    spiceLevel = spiceLevel
-                )
-                return Result.success(fallbackValidated)
+                emptyList()
             }
         }
 
-        return aiResult.map { candidateProposals ->
-            candidateProposals.map { proposal ->
-                DeterministicValidationEngine.validateRecipe(proposal, profile)
+        val normalizedExcluded = excludeRecipeNames.map { it.trim().lowercase(Locale.ROOT) }.toSet()
+        val seenNames = mutableSetOf<String>()
+
+        // Validate AI proposals and strictly discard BLOCKED (non-veg / allergen / incompatible) recipes
+        val validAiRecipes = aiProposals
+            .map { proposal ->
+                DeterministicValidationEngine.validateRecipe(proposal, profile).copy(mealType = mealType)
+            }
+            .filter { it.validationStatus != ValidationStatus.BLOCKED }
+            .filter { recipe ->
+                val key = recipe.name.trim().lowercase(Locale.ROOT)
+                seenNames.add(key)
+            }
+
+        // On refresh, prefer AI recipes that weren't just shown
+        val preferredAiRecipes = if (normalizedExcluded.isNotEmpty()) {
+            val fresh = validAiRecipes.filter { it.name.trim().lowercase(Locale.ROOT) !in normalizedExcluded }
+            fresh.ifEmpty { validAiRecipes }
+        } else {
+            validAiRecipes
+        }.toMutableList()
+
+        // Guarantee at least [targetCount] compliant, distinct recipes by topping up deterministically
+        if (preferredAiRecipes.size < targetCount) {
+            val combinedExclude = excludeRecipeNames + preferredAiRecipes.map { it.name }
+            val topUp = buildDeterministicPersonalizedRecipes(
+                profile = profile,
+                mealType = mealType,
+                maxTimeMinutes = maxTimeMinutes,
+                spiceLevel = spiceLevel,
+                excludeRecipeNames = combinedExclude,
+                variationSeed = variationSeed,
+                desiredCount = targetCount
+            )
+            for (candidate in topUp) {
+                if (preferredAiRecipes.size >= targetCount) break
+                val key = candidate.name.trim().lowercase(Locale.ROOT)
+                if (preferredAiRecipes.none { it.name.trim().lowercase(Locale.ROOT) == key }) {
+                    preferredAiRecipes.add(candidate)
+                }
             }
         }
+
+        return Result.success(preferredAiRecipes.take(targetCount))
     }
 
     /**
-     * Synthesizes 3 personalized, ICMR-validated recipes tailored to the user's profile,
-     * mealType, maxTimeMinutes, and spiceLevel when cloud AI is offline/unreachable.
+     * Synthesizes [desiredCount] personalized, ICMR-validated recipes strictly compliant with
+     * the user's dietary pattern and allergies. Never returns BLOCKED (non-veg / allergen) recipes.
+     * Supports excluding previously shown recipes and rotating across refreshes via [variationSeed].
      */
     fun buildDeterministicPersonalizedRecipes(
         profile: UserProfileEntity?,
         mealType: String = "Lunch",
         maxTimeMinutes: Int = 30,
-        spiceLevel: String = "Medium"
+        spiceLevel: String = "Medium",
+        excludeRecipeNames: Set<String> = emptySet(),
+        variationSeed: Int = 0,
+        desiredCount: Int = 4
     ): List<ValidatedRecipe> {
+        val normalizedExcluded = excludeRecipeNames.map { it.trim().lowercase(Locale.ROOT) }.toSet()
+
         val candidates = PreloadedData.recipes.map { entity ->
             val adjusted = entity.copy(
                 spiceLevel = spiceLevel.ifBlank { entity.spiceLevel }
@@ -405,20 +470,68 @@ class AiOrchestrator(
             convertRecipeEntityToValidatedRecipe(adjusted, profile)
         }
 
-        val approved = candidates.filter { it.isApproved }
-        val pool = approved.ifEmpty { candidates }
+        // Strict fail-closed diet & allergen gate: NEVER include BLOCKED recipes
+        val safeCandidates = candidates.filter { it.validationStatus != ValidationStatus.BLOCKED }
+        if (safeCandidates.isEmpty()) return emptyList()
 
-        val sorted = pool.sortedWith(
+        val baseSorted = safeCandidates.sortedWith(
             compareByDescending<ValidatedRecipe> {
+                it.isApproved
+            }.thenByDescending {
                 it.mealType.equals(mealType, ignoreCase = true)
             }.thenByDescending {
                 (it.prepTimeMinutes + it.cookTimeMinutes) <= maxTimeMinutes
             }.thenByDescending {
                 it.pantryMatchPercent
+            }.thenBy {
+                it.name
             }
         )
 
-        return sorted.take(3)
+        val freshCandidates = baseSorted.filter {
+            it.name.trim().lowercase(Locale.ROOT) !in normalizedExcluded
+        }
+        val previouslyShown = baseSorted.filter {
+            it.name.trim().lowercase(Locale.ROOT) in normalizedExcluded
+        }
+
+        val orderedPool = if (freshCandidates.isNotEmpty()) {
+            val rotatedFresh = if (variationSeed > 0 && freshCandidates.size > 1) {
+                val shift = (variationSeed - 1) % freshCandidates.size
+                freshCandidates.drop(shift) + freshCandidates.take(shift)
+            } else {
+                freshCandidates
+            }
+            rotatedFresh + previouslyShown
+        } else {
+            val shift = if (baseSorted.size > 1) variationSeed % baseSorted.size else 0
+            baseSorted.drop(shift) + baseSorted.take(shift)
+        }
+
+        return orderedPool.take(desiredCount)
+    }
+
+    /**
+     * Picks a single fresh, diet-compliant replacement recipe not present in [excludeRecipeNames].
+     */
+    fun pickReplacementRecipe(
+        profile: UserProfileEntity?,
+        mealType: String = "Lunch",
+        maxTimeMinutes: Int = 30,
+        spiceLevel: String = "Medium",
+        excludeRecipeNames: Set<String>,
+        variationSeed: Int = 1
+    ): ValidatedRecipe? {
+        val candidates = buildDeterministicPersonalizedRecipes(
+            profile = profile,
+            mealType = mealType,
+            maxTimeMinutes = maxTimeMinutes,
+            spiceLevel = spiceLevel,
+            excludeRecipeNames = excludeRecipeNames,
+            variationSeed = variationSeed,
+            desiredCount = 1
+        )
+        return candidates.firstOrNull()
     }
 
     /**

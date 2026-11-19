@@ -44,12 +44,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,7 +67,7 @@ import com.example.ui.i18n.LocalAppStrings
 @Composable
 fun OnboardingScreen(viewModel: MainViewModel) {
     val strings = LocalAppStrings.current
-    val profile by viewModel.currentUserProfile.collectAsState()
+    val profile by viewModel.currentUserProfile.collectAsStateWithLifecycle()
 
     var currentStep by remember { mutableIntStateOf(1) } // 1 to 8
 

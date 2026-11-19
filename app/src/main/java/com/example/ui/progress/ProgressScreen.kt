@@ -22,11 +22,11 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,17 +46,19 @@ import com.example.ui.theme.MindfulTurmeric
 @Composable
 fun ProgressScreen(viewModel: MainViewModel) {
     val strings = LocalAppStrings.current
-    val profile by viewModel.currentUserProfile.collectAsState()
-    val weeklyTrends by viewModel.weeklyTrends.collectAsState()
-    val todayMeals by viewModel.todayMealLogs.collectAsState()
+    val profile by viewModel.currentUserProfile.collectAsStateWithLifecycle()
+    val weeklyTrends by viewModel.weeklyTrends.collectAsStateWithLifecycle()
+    val todayMeals by viewModel.todayMealLogs.collectAsStateWithLifecycle()
 
     var selectedMetricTab by remember { mutableIntStateOf(0) } // 0 = Calories, 1 = Water, 2 = Steps
 
-    val nutritionSummary = viewModel.calculateDailyNutrition(todayMeals, profile)
+    val nutritionSummary = remember(todayMeals, profile) {
+        viewModel.calculateDailyNutrition(todayMeals, profile)
+    }
 
-    val calorieChartData = weeklyTrends.map { Pair(it.dayLabel, it.calories) }
-    val waterChartData = weeklyTrends.map { Pair(it.dayLabel, it.waterMl.toFloat()) }
-    val stepsChartData = weeklyTrends.map { Pair(it.dayLabel, it.steps.toFloat()) }
+    val calorieChartData = remember(weeklyTrends) { weeklyTrends.map { Pair(it.dayLabel, it.calories) } }
+    val waterChartData = remember(weeklyTrends) { weeklyTrends.map { Pair(it.dayLabel, it.waterMl.toFloat()) } }
+    val stepsChartData = remember(weeklyTrends) { weeklyTrends.map { Pair(it.dayLabel, it.steps.toFloat()) } }
 
     Column(
         modifier = Modifier
@@ -265,7 +267,9 @@ fun ProgressScreen(viewModel: MainViewModel) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(strings.activeWellnessGoals, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                 Spacer(modifier = Modifier.height(6.dp))
-                val goals = profile?.goals?.split(",")?.filter { it.isNotBlank() } ?: listOf("Balanced eating")
+                val goals = remember(profile?.goals) {
+                    profile?.goals?.split(",")?.filter { it.isNotBlank() } ?: listOf("Balanced eating")
+                }
                 goals.forEach { g ->
                     Text("• ${com.example.ui.i18n.AppLocalizer.localizeGoal(g.trim(), strings.language)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 }

@@ -57,11 +57,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,14 +94,14 @@ fun VoiceAssistantOverlay(
     val strings = LocalAppStrings.current
     val context = LocalContext.current
 
-    val omniState by viewModel.omniVoiceState.collectAsState()
+    val omniState by viewModel.omniVoiceState.collectAsStateWithLifecycle()
     if (omniState.activeRecipe == null) return
 
-    val isListening by viewModel.voiceAssistantManager.isListening.collectAsState()
-    val isSpeaking by viewModel.voiceAssistantManager.isSpeaking.collectAsState()
-    val partialTranscript by viewModel.voiceAssistantManager.partialTranscript.collectAsState()
-    val audioLevel by viewModel.voiceAssistantManager.audioLevel.collectAsState()
-    val voiceError by viewModel.voiceAssistantManager.voiceError.collectAsState()
+    val isListening by viewModel.voiceAssistantManager.isListening.collectAsStateWithLifecycle()
+    val isSpeaking by viewModel.voiceAssistantManager.isSpeaking.collectAsStateWithLifecycle()
+    val partialTranscript by viewModel.voiceAssistantManager.partialTranscript.collectAsStateWithLifecycle()
+    val audioLevel by viewModel.voiceAssistantManager.audioLevel.collectAsStateWithLifecycle()
+    val voiceError by viewModel.voiceAssistantManager.voiceError.collectAsStateWithLifecycle()
 
     var showPermissionMessage by remember { mutableStateOf(false) }
     var textFallbackInput by remember { mutableStateOf("") }

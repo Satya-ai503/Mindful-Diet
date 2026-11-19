@@ -53,11 +53,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,30 +75,38 @@ import com.example.ui.theme.MindfulTurmeric
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(viewModel: MainViewModel) {
-    val profile by viewModel.currentUserProfile.collectAsState()
-    val todayMeals by viewModel.todayMealLogs.collectAsState()
-    val waterLogs by viewModel.todayWaterLogs.collectAsState()
-    val activityLog by viewModel.todayActivityLog.collectAsState()
-    val currentUser by viewModel.currentUser.collectAsState()
+    val profile by viewModel.currentUserProfile.collectAsStateWithLifecycle()
+    val todayMeals by viewModel.todayMealLogs.collectAsStateWithLifecycle()
+    val waterLogs by viewModel.todayWaterLogs.collectAsStateWithLifecycle()
+    val activityLog by viewModel.todayActivityLog.collectAsStateWithLifecycle()
+    val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
 
     val strings = LocalAppStrings.current
-    val currentLang by viewModel.currentLanguage.collectAsState()
+    val currentLang by viewModel.currentLanguage.collectAsStateWithLifecycle()
 
-    val totalWaterMl = waterLogs.sumOf { it.amountMl }
+    val totalWaterMl = remember(waterLogs) { waterLogs.sumOf { it.amountMl } }
     val stepCount = activityLog?.steps ?: 0
-    val nutritionSummary = viewModel.calculateDailyNutrition(todayMeals, profile)
+    val nutritionSummary = remember(todayMeals, profile) {
+        viewModel.calculateDailyNutrition(todayMeals, profile)
+    }
 
-    val firebaseAuthUser = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
-    val greetingName = currentUser?.fullName?.takeIf { it.isNotBlank() && it != "Mindful User" }
-        ?: firebaseAuthUser?.displayName?.takeIf { it.isNotBlank() }
-        ?: currentUser?.email?.substringBefore("@")?.replace(".", " ")?.split(" ")?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
-        ?: firebaseAuthUser?.email?.substringBefore("@")?.replace(".", " ")?.split(" ")?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
-        ?: if (currentLang == AppLanguage.HINDI) "मित्र" else "Friend"
+    val greetingName = remember(currentUser, currentLang) {
+        val firebaseAuthUser = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+        currentUser?.fullName?.takeIf { it.isNotBlank() && it != "Mindful User" }
+            ?: firebaseAuthUser?.displayName?.takeIf { it.isNotBlank() }
+            ?: currentUser?.email?.substringBefore("@")?.replace(".", " ")?.split(" ")?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+            ?: firebaseAuthUser?.email?.substringBefore("@")?.replace(".", " ")?.split(" ")?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+            ?: if (currentLang == AppLanguage.HINDI) "मित्र" else "Friend"
+    }
+
+    val mealsByType = remember(todayMeals) {
+        todayMeals.groupBy { it.mealType.lowercase() }
+    }
 
     var showEditStepsDialog by remember { mutableStateOf(false) }
     var stepsInput by remember { mutableStateOf("") }
 
-    val mealTypes = listOf("Breakfast", "Lunch", "Dinner", "Snack")
+    val mealTypes = remember { listOf("Breakfast", "Lunch", "Dinner", "Snack") }
 
     LaunchedEffect(Unit) {
         viewModel.refreshTodayData()
@@ -137,7 +145,7 @@ fun HomeScreen(viewModel: MainViewModel) {
             ) {
                 // Cloud Sync Button
                 IconButton(
-                    onClick = { viewModel.refreshTodayData() },
+                    onClick = { viewModel.refreshTodayData(forceCloudSync = true) },
                     modifier = Modifier
                         .size(38.dp)
                         .testTag("btn_sync_cloud_data")
@@ -228,7 +236,9 @@ fun HomeScreen(viewModel: MainViewModel) {
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
-                    val allergies = profile?.allergies?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+                    val allergies = remember(profile?.allergies) {
+                        profile?.allergies?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+                    }
                     if (allergies.isNotEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
@@ -619,7 +629,7 @@ fun HomeScreen(viewModel: MainViewModel) {
         Spacer(modifier = Modifier.height(12.dp))
 
         mealTypes.forEach { mealType ->
-            val mealsOfType = todayMeals.filter { it.mealType.equals(mealType, ignoreCase = true) }
+            val mealsOfType = mealsByType[mealType.lowercase()].orEmpty()
             val mealTypeName = when (mealType.lowercase()) {
                 "breakfast" -> strings.breakfast
                 "lunch" -> strings.lunch
