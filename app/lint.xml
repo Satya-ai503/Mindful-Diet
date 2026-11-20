@@ -12,4 +12,7 @@
 
     <!-- App launcher shape satisfies custom adaptive icon branding -->
     <issue id="IconLauncherShape" severity="ignore" />
+
+    <!-- Third-party Firebase transitive jars (grpc-core, ktor-utils-jvm) reference optional JVM packages -->
+    <issue id="InvalidPackage" severity="ignore" />
 </lint>

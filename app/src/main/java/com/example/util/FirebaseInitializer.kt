@@ -58,7 +58,9 @@ object FirebaseInitializer {
 
         return try {
             val explicitApp = FirebaseApp.initializeApp(appContext, options)
-            Log.i(TAG, "FirebaseApp successfully initialized with explicit options (projectId=$projectId)")
+            if (com.example.BuildConfig.DEBUG) {
+                Log.i(TAG, "FirebaseApp successfully initialized with explicit options (projectId=$projectId)")
+            }
             explicitApp
         } catch (e: Exception) {
             Log.e(TAG, "Explicit initializeApp threw, trying to get existing instance", e)

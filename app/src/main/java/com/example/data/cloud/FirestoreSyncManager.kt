@@ -44,8 +44,8 @@ class FirestoreSyncManager(private val context: Context) {
         }
     }
 
-    suspend fun syncUserProfile(profile: UserProfileEntity) {
-        try {
+    suspend fun syncUserProfile(profile: UserProfileEntity): Boolean {
+        return try {
             val docRef = db.collection("userProfiles").document(profile.userId)
             val data = mapOf(
                 "uid" to profile.userId,
@@ -64,12 +64,16 @@ class FirestoreSyncManager(private val context: Context) {
                 "waterTarget" to profile.dailyWaterTargetMl,
                 "stepTarget" to profile.dailyStepTarget,
                 "targetCalories" to profile.targetCalories,
+                "darkModeTheme" to profile.darkModeTheme,
+                "highContrastTheme" to profile.highContrastTheme,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             docRef.set(data, SetOptions.merge()).await()
             Log.d("FirestoreSync", "Successfully synced user profile to Firestore")
+            true
         } catch (e: Exception) {
             Log.w("FirestoreSync", "Offline or failed to sync user profile: ${e.message}")
+            false
         }
     }
 
@@ -94,7 +98,9 @@ class FirestoreSyncManager(private val context: Context) {
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             docRef.set(data, SetOptions.merge()).await()
-            Log.d("FirestoreSync", "Synced meal log ${meal.id} to Firestore")
+            if (com.example.BuildConfig.DEBUG) {
+                Log.d("FirestoreSync", "Synced meal log ${meal.id} to Firestore")
+            }
         } catch (e: Exception) {
             Log.w("FirestoreSync", "Offline or failed to sync meal log: ${e.message}")
         }
@@ -103,7 +109,9 @@ class FirestoreSyncManager(private val context: Context) {
     suspend fun deleteMealLog(mealId: String) {
         try {
             db.collection("mealLogs").document(mealId).delete().await()
-            Log.d("FirestoreSync", "Deleted meal log $mealId from Firestore")
+            if (com.example.BuildConfig.DEBUG) {
+                Log.d("FirestoreSync", "Deleted meal log $mealId from Firestore")
+            }
         } catch (e: Exception) {
             Log.w("FirestoreSync", "Failed to delete meal log from Firestore: ${e.message}")
         }
@@ -121,7 +129,9 @@ class FirestoreSyncManager(private val context: Context) {
                 "createdAt" to FieldValue.serverTimestamp()
             )
             docRef.set(data, SetOptions.merge()).await()
-            Log.d("FirestoreSync", "Synced water log ${water.id} to Firestore")
+            if (com.example.BuildConfig.DEBUG) {
+                Log.d("FirestoreSync", "Synced water log ${water.id} to Firestore")
+            }
         } catch (e: Exception) {
             Log.w("FirestoreSync", "Offline or failed to sync water log: ${e.message}")
         }
@@ -146,7 +156,9 @@ class FirestoreSyncManager(private val context: Context) {
                 "createdAt" to FieldValue.serverTimestamp()
             )
             docRef.set(data, SetOptions.merge()).await()
-            Log.d("FirestoreSync", "Synced activity log ${activity.id} to Firestore")
+            if (com.example.BuildConfig.DEBUG) {
+                Log.d("FirestoreSync", "Synced activity log ${activity.id} to Firestore")
+            }
         } catch (e: Exception) {
             Log.w("FirestoreSync", "Offline or failed to sync activity log: ${e.message}")
         }
@@ -169,7 +181,9 @@ class FirestoreSyncManager(private val context: Context) {
                 "createdAt" to FieldValue.serverTimestamp()
             )
             docRef.set(data, SetOptions.merge()).await()
-            Log.d("FirestoreSync", "Synced feedback ${feedback.id} to Firestore")
+            if (com.example.BuildConfig.DEBUG) {
+                Log.d("FirestoreSync", "Synced feedback ${feedback.id} to Firestore")
+            }
         } catch (e: Exception) {
             Log.w("FirestoreSync", "Offline or failed to sync feedback: ${e.message}")
         }
@@ -207,11 +221,15 @@ class FirestoreSyncManager(private val context: Context) {
         }
     }
 
-    suspend fun fetchUserProfile(userId: String): UserProfileEntity? {
+    suspend fun fetchUserProfile(
+        userId: String,
+        existingLocal: UserProfileEntity? = null,
+        preferLocalTheme: Boolean = false
+    ): UserProfileEntity? {
         return try {
             val doc = db.collection("userProfiles").document(userId).get().await()
             if (doc.exists()) {
-                UserProfileEntity(
+                val baseCloudProfile = UserProfileEntity(
                     userId = userId,
                     goals = doc.getString("goals") ?: "Balanced eating,Healthy eating habits",
                     dietaryPattern = doc.getString("dietaryPattern") ?: "Vegetarian",
@@ -229,6 +247,13 @@ class FirestoreSyncManager(private val context: Context) {
                     confirmedEquipment = doc.getString("confirmedEquipment") ?: "Kadai,Tawa,Pressure Cooker",
                     targetCalories = doc.getLong("targetCalories")?.toInt(),
                     isOnboarded = true
+                )
+                mergeProfileTheme(
+                    cloudProfile = baseCloudProfile,
+                    existingLocal = existingLocal,
+                    cloudDarkMode = doc.getBoolean("darkModeTheme"),
+                    cloudHighContrast = doc.getBoolean("highContrastTheme"),
+                    preferLocalTheme = preferLocalTheme
                 )
             } else {
                 null
@@ -352,7 +377,7 @@ class FirestoreSyncManager(private val context: Context) {
                         amountMl = amountInt,
                         createdAt = doc.getTimestamp("createdAt")?.toDate()?.time ?: System.currentTimeMillis()
                     )
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     null
                 }
             }
@@ -382,7 +407,7 @@ class FirestoreSyncManager(private val context: Context) {
                         steps = stepsInt,
                         createdAt = doc.getTimestamp("createdAt")?.toDate()?.time ?: System.currentTimeMillis()
                     )
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     null
                 }
             }
@@ -392,13 +417,28 @@ class FirestoreSyncManager(private val context: Context) {
         }
     }
 
-    suspend fun pullAllUserDataIntoRoom(userId: String, database: AppDatabase) {
+    suspend fun pullAllUserDataIntoRoom(
+        userId: String,
+        database: AppDatabase,
+        preferLocalTheme: Boolean = false
+    ): Boolean {
+        var syncedPendingTheme = false
         try {
-            // 1. Pull user profile
-            val cloudProfile = fetchUserProfile(userId)
+            // 1. Pull user profile while preserving local theme settings if cloud lacks them or a local change is pending
+            val existingLocal = database.userProfileDao().getProfile(userId)
+            val cloudProfile = fetchUserProfile(
+                userId = userId,
+                existingLocal = existingLocal,
+                preferLocalTheme = preferLocalTheme
+            )
             if (cloudProfile != null) {
                 database.userProfileDao().insertOrUpdateProfile(cloudProfile)
-                Log.d("FirestoreSync", "Restored cloud profile for user $userId (targetCalories: ${cloudProfile.targetCalories})")
+                if (com.example.BuildConfig.DEBUG) {
+                    Log.d("FirestoreSync", "Restored cloud profile for user $userId (targetCalories: ${cloudProfile.targetCalories}, darkMode: ${cloudProfile.darkModeTheme})")
+                }
+                if (preferLocalTheme && existingLocal != null) {
+                    syncedPendingTheme = syncUserProfile(cloudProfile)
+                }
             }
 
             // 2. Pull user account
@@ -417,7 +457,7 @@ class FirestoreSyncManager(private val context: Context) {
             for (meal in cloudMeals) {
                 database.mealLogDao().insertMealLog(meal)
             }
-            if (cloudMeals.isNotEmpty()) {
+            if (cloudMeals.isNotEmpty() && com.example.BuildConfig.DEBUG) {
                 Log.d("FirestoreSync", "Restored ${cloudMeals.size} meal logs from cloud for user $userId")
             }
 
@@ -426,7 +466,7 @@ class FirestoreSyncManager(private val context: Context) {
             for (water in cloudWater) {
                 database.waterLogDao().insertWaterLog(water)
             }
-            if (cloudWater.isNotEmpty()) {
+            if (cloudWater.isNotEmpty() && com.example.BuildConfig.DEBUG) {
                 Log.d("FirestoreSync", "Restored ${cloudWater.size} water logs from cloud for user $userId")
             }
 
@@ -435,11 +475,39 @@ class FirestoreSyncManager(private val context: Context) {
             for (act in cloudActivity) {
                 database.activityLogDao().insertOrUpdateActivityLog(act)
             }
-            if (cloudActivity.isNotEmpty()) {
+            if (cloudActivity.isNotEmpty() && com.example.BuildConfig.DEBUG) {
                 Log.d("FirestoreSync", "Restored ${cloudActivity.size} activity logs from cloud for user $userId")
             }
         } catch (e: Exception) {
             Log.e("FirestoreSync", "Error pulling all user data from cloud: ${e.message}", e)
+        }
+        return syncedPendingTheme
+    }
+
+    companion object {
+        fun mergeProfileTheme(
+            cloudProfile: UserProfileEntity,
+            existingLocal: UserProfileEntity?,
+            cloudDarkMode: Boolean?,
+            cloudHighContrast: Boolean?,
+            preferLocalTheme: Boolean = false
+        ): UserProfileEntity {
+            val resolvedDarkMode = when {
+                preferLocalTheme && existingLocal != null -> existingLocal.darkModeTheme
+                cloudDarkMode != null -> cloudDarkMode
+                existingLocal != null -> existingLocal.darkModeTheme
+                else -> false
+            }
+            val resolvedHighContrast = when {
+                preferLocalTheme && existingLocal != null -> existingLocal.highContrastTheme
+                cloudHighContrast != null -> cloudHighContrast
+                existingLocal != null -> existingLocal.highContrastTheme
+                else -> false
+            }
+            return cloudProfile.copy(
+                darkModeTheme = resolvedDarkMode,
+                highContrastTheme = resolvedHighContrast
+            )
         }
     }
 }

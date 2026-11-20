@@ -28,7 +28,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -288,7 +287,7 @@ class VoiceAssistantManager(
 
     private var voiceQueryRotationIndex = 0
 
-    private fun launchDirectOmniVoiceCapture(
+    internal fun launchDirectOmniVoiceCapture(
         languageCode: String,
         scope: CoroutineScope,
         onFinalResult: (String) -> Unit
@@ -400,7 +399,7 @@ class VoiceAssistantManager(
             var lastSpeechAt = 0L
             var step = 0
 
-            while (isActive && !stopCaptureRequested && (System.currentTimeMillis() - startTime) < maxDurationMs) {
+            while (isScopeActive && !stopCaptureRequested && (System.currentTimeMillis() - startTime) < maxDurationMs) {
                 val rec = audioRecord
                 if (rec != null) {
                     val readCount = rec.read(buffer, 0, buffer.size)
@@ -656,7 +655,7 @@ class VoiceAssistantManager(
                 false
             }
 
-            if (!playedViaGemini && isActive) {
+            if (!playedViaGemini && isScopeActive) {
                 speakWithAndroidTtsAndCadence(cleanText, languageCode)
             }
         }
@@ -797,7 +796,7 @@ class VoiceAssistantManager(
             var offset = 0
             val chunkSize = 4096
             var step = 0
-            while (offset < pcmBytes.size && isActive && _isSpeaking.value) {
+            while (offset < pcmBytes.size && isScopeActive && _isSpeaking.value) {
                 val toWrite = (pcmBytes.size - offset).coerceAtMost(chunkSize)
                 val written = audioTrack.write(pcmBytes, offset, toWrite)
                 if (written <= 0) break
@@ -854,7 +853,7 @@ class VoiceAssistantManager(
         val estimatedDurationMs = (wordCount * 190L).coerceIn(1800L, 5500L)
         val startMs = System.currentTimeMillis()
         var tick = 0
-        while (isActive && _isSpeaking.value && (System.currentTimeMillis() - startMs) < estimatedDurationMs) {
+        while (isScopeActive && _isSpeaking.value && (System.currentTimeMillis() - startMs) < estimatedDurationMs) {
             _audioLevel.value = (0.28f + 0.62f * abs(sin(tick * 0.65f))).coerceIn(0.25f, 0.95f)
             delay(85)
             tick++
@@ -905,4 +904,7 @@ class VoiceAssistantManager(
         }
     }
 }
+
+internal val CoroutineScope.isScopeActive: Boolean
+    get() = coroutineContext[Job]?.isActive ?: true
 

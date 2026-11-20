@@ -815,6 +815,55 @@ class ExampleUnitTest {
         assertTrue(com.example.domain.ai.IngredientNormalizer.isMeatOrSeafood("Fish Curry"))
         assertTrue(com.example.domain.ai.IngredientNormalizer.isMeatOrSeafood("Mutton Rogan Josh"))
     }
+
+    @Test
+    fun testCloudProfileMergePreservesDarkModeAndHighContrast() {
+        val localDarkProfile = UserProfileEntity(
+            userId = "u_theme",
+            dietaryPattern = "Vegetarian",
+            darkModeTheme = true,
+            highContrastTheme = false
+        )
+        val cloudBaseProfile = UserProfileEntity(
+            userId = "u_theme",
+            dietaryPattern = "Vegetarian",
+            darkModeTheme = false,
+            highContrastTheme = false
+        )
+
+        // 1. Legacy cloud document missing theme fields must preserve local dark mode
+        val mergedMissingFields = com.example.data.cloud.FirestoreSyncManager.mergeProfileTheme(
+            cloudProfile = cloudBaseProfile,
+            existingLocal = localDarkProfile,
+            cloudDarkMode = null,
+            cloudHighContrast = null,
+            preferLocalTheme = false
+        )
+        assertTrue(mergedMissingFields.darkModeTheme)
+        assertFalse(mergedMissingFields.highContrastTheme)
+
+        // 2. Pending local theme sync must win over stale cloud values
+        val mergedPendingLocal = com.example.data.cloud.FirestoreSyncManager.mergeProfileTheme(
+            cloudProfile = cloudBaseProfile,
+            existingLocal = localDarkProfile,
+            cloudDarkMode = false,
+            cloudHighContrast = true,
+            preferLocalTheme = true
+        )
+        assertTrue(mergedPendingLocal.darkModeTheme)
+        assertFalse(mergedPendingLocal.highContrastTheme)
+
+        // 3. Explicit cloud values apply when no local change is pending (cross-device sync)
+        val mergedFromCloud = com.example.data.cloud.FirestoreSyncManager.mergeProfileTheme(
+            cloudProfile = cloudBaseProfile,
+            existingLocal = localDarkProfile,
+            cloudDarkMode = false,
+            cloudHighContrast = true,
+            preferLocalTheme = false
+        )
+        assertFalse(mergedFromCloud.darkModeTheme)
+        assertTrue(mergedFromCloud.highContrastTheme)
+    }
 }
 
 

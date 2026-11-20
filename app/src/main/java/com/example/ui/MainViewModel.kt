@@ -167,8 +167,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val selectedRecipeForDetail = MutableStateFlow<RecipeEvaluation?>(null)
     val selectedFoodForFitAssessment = MutableStateFlow<Pair<FoodEntity, FoodFitAssessment>?>(null)
 
-    // Language Management (English & Hindi)
+    // Language & Theme Management
     private val prefs = getApplication<Application>().getSharedPreferences("mindful_diet_prefs", android.content.Context.MODE_PRIVATE)
+
+    private val _isDarkMode = MutableStateFlow(prefs.getBoolean(KEY_DARK_MODE, false))
+    val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
+
+    private val _isHighContrast = MutableStateFlow(prefs.getBoolean(KEY_HIGH_CONTRAST, false))
+    val isHighContrast: StateFlow<Boolean> = _isHighContrast.asStateFlow()
 
     private val initialLanguage: AppLanguage = run {
         val saved = prefs.getString("selected_language", null)
@@ -182,6 +188,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _currentLanguage = MutableStateFlow(initialLanguage)
     val currentLanguage: StateFlow<AppLanguage> = _currentLanguage.asStateFlow()
+
+    fun setDarkMode(enabled: Boolean) {
+        val current = _currentUserProfile.value
+        if (current != null) {
+            updateProfile(current.copy(darkModeTheme = enabled))
+        } else {
+            _isDarkMode.value = enabled
+            prefs.edit {
+                putBoolean(KEY_DARK_MODE, enabled)
+                putBoolean(KEY_PENDING_THEME_SYNC, true)
+            }
+        }
+    }
+
+    fun setHighContrast(enabled: Boolean) {
+        val current = _currentUserProfile.value
+        if (current != null) {
+            updateProfile(current.copy(highContrastTheme = enabled))
+        } else {
+            _isHighContrast.value = enabled
+            prefs.edit {
+                putBoolean(KEY_HIGH_CONTRAST, enabled)
+                putBoolean(KEY_PENDING_THEME_SYNC, true)
+            }
+        }
+    }
+
+    private fun applyLoadedProfileTheme(profile: UserProfileEntity?): UserProfileEntity? {
+        if (profile == null) return null
+        val pendingThemeSync = prefs.getBoolean(KEY_PENDING_THEME_SYNC, false)
+        return if (pendingThemeSync) {
+            val localDark = prefs.getBoolean(KEY_DARK_MODE, profile.darkModeTheme)
+            val localHC = prefs.getBoolean(KEY_HIGH_CONTRAST, profile.highContrastTheme)
+            _isDarkMode.value = localDark
+            _isHighContrast.value = localHC
+            profile.copy(darkModeTheme = localDark, highContrastTheme = localHC)
+        } else {
+            _isDarkMode.value = profile.darkModeTheme
+            _isHighContrast.value = profile.highContrastTheme
+            prefs.edit {
+                putBoolean(KEY_DARK_MODE, profile.darkModeTheme)
+                putBoolean(KEY_HIGH_CONTRAST, profile.highContrastTheme)
+            }
+            profile
+        }
+    }
 
     fun setLanguage(lang: AppLanguage) {
         _currentLanguage.value = lang
@@ -228,18 +280,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (uid != null) {
             // Pull data from Cloud Firestore first in case user logged items on mobile phone
             try {
-                syncManager.pullAllUserDataIntoRoom(uid, database)
+                val preferLocalTheme = prefs.getBoolean(KEY_PENDING_THEME_SYNC, false)
+                val syncedPending = withContext(Dispatchers.IO) {
+                    syncManager.pullAllUserDataIntoRoom(uid, database, preferLocalTheme = preferLocalTheme)
+                }
+                if (preferLocalTheme && syncedPending) {
+                    prefs.edit { putBoolean(KEY_PENDING_THEME_SYNC, false) }
+                }
             } catch (e: Exception) {
                 android.util.Log.w("MainViewModel", "Initial cloud sync failed: ${e.message}")
             }
 
             val user = authRepo.getUser(uid)
             _currentUser.value = user
-            val profile = dietRepo.getProfile(uid)
+            val profile = applyLoadedProfileTheme(dietRepo.getProfile(uid))
             if (profile != null) {
                 _activeUserId.value = uid
                 _currentUserProfile.value = profile
                 _currentDestination.value = AppDestination.HOME
+                lastCloudSyncMs = System.currentTimeMillis()
                 refreshTodayData()
             } else {
                 _currentDestination.value = AppDestination.AUTH
@@ -262,6 +321,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private var refreshJob: Job? = null
+    private var localProfileWriteJob: Job? = null
     private var lastCloudSyncMs: Long = 0L
 
     fun refreshTodayData(forceCloudSync: Boolean = false) {
@@ -269,6 +329,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val date = _currentDate.value
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
+            // Ensure any just-triggered local Room profile save completes before reading
+            localProfileWriteJob?.join()
+
             // 1. Immediately display local data from Room on IO dispatcher
             loadLocalTodayState(uid, date)
 
@@ -278,8 +341,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             try {
-                withContext(Dispatchers.IO) {
-                    syncManager.pullAllUserDataIntoRoom(uid, database)
+                val preferLocalTheme = prefs.getBoolean(KEY_PENDING_THEME_SYNC, false)
+                val themeSnapshotDark = _isDarkMode.value
+                val themeSnapshotHC = _isHighContrast.value
+                val syncedPending = withContext(Dispatchers.IO) {
+                    syncManager.pullAllUserDataIntoRoom(uid, database, preferLocalTheme = preferLocalTheme)
+                }
+                if (preferLocalTheme && syncedPending &&
+                    _isDarkMode.value == themeSnapshotDark &&
+                    _isHighContrast.value == themeSnapshotHC
+                ) {
+                    prefs.edit { putBoolean(KEY_PENDING_THEME_SYNC, false) }
                 }
                 lastCloudSyncMs = System.currentTimeMillis()
                 loadLocalTodayState(uid, date)
@@ -299,7 +371,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             LocalTodaySnapshot(u, p, m, w, a)
         }
         _currentUser.value = user
-        _currentUserProfile.value = profile
+        _currentUserProfile.value = applyLoadedProfileTheme(profile)
         _todayMealLogs.value = meals
         _recentMeals.value = meals
         _todayWaterLogs.value = waterLogs
@@ -381,7 +453,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 is AuthResult.Success -> {
                     _activeUserId.value = res.user.id
                     _currentUser.value = res.user
-                    val prof = dietRepo.getProfile(res.user.id)
+                    val prof = applyLoadedProfileTheme(dietRepo.getProfile(res.user.id))
                     _currentUserProfile.value = prof
                     // Existing user logging in: navigate directly to Home without onboarding steps
                     _currentDestination.value = AppDestination.HOME
@@ -437,7 +509,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             authRepo.setActiveUserId(uid)
             _activeUserId.value = uid
-            _currentUserProfile.value = prof
+            _currentUserProfile.value = applyLoadedProfileTheme(prof)
             // Only ask to complete all steps on new registration!
             if (isNewRegistration) {
                 _currentDestination.value = AppDestination.ONBOARDING
@@ -461,6 +533,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _activeUserId.value = null
         _currentUser.value = null
         _currentUserProfile.value = null
+        prefs.edit { putBoolean(KEY_PENDING_THEME_SYNC, false) }
         _currentDestination.value = AppDestination.AUTH
         showMessage("Logged out successfully.")
     }
@@ -481,6 +554,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             authRepo.deleteAccount(uid)
             _activeUserId.value = null
             _currentUserProfile.value = null
+            prefs.edit { putBoolean(KEY_PENDING_THEME_SYNC, false) }
             _currentDestination.value = AppDestination.AUTH
             showMessage("Account and all associated personal data have been completely deleted.")
             onComplete()
@@ -490,13 +564,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ONBOARDING & PROFILE UPDATES
     fun updateProfile(updated: UserProfileEntity, completeOnboarding: Boolean = false) {
         val target = if (completeOnboarding) updated.copy(isOnboarded = true) else updated
+        // Apply immediately in memory & SharedPreferences so returning to Home never flickers or reverts
+        _currentUserProfile.value = target
+        _isDarkMode.value = target.darkModeTheme
+        _isHighContrast.value = target.highContrastTheme
+        prefs.edit {
+            putBoolean(KEY_DARK_MODE, target.darkModeTheme)
+            putBoolean(KEY_HIGH_CONTRAST, target.highContrastTheme)
+            putBoolean(KEY_PENDING_THEME_SYNC, true)
+        }
+        lastCloudSyncMs = System.currentTimeMillis()
+
+        val writeJob = viewModelScope.launch(Dispatchers.IO) {
+            dietRepo.saveProfileLocal(target)
+        }
+        localProfileWriteJob = writeJob
+
         viewModelScope.launch {
-            dietRepo.updateProfile(target)
-            _currentUserProfile.value = target
+            writeJob.join()
             if (completeOnboarding) {
                 _currentDestination.value = AppDestination.HOME
                 showMessage("Onboarding complete! Welcome to your Mindful Diet.")
                 refreshTodayData()
+            }
+            val synced = withContext(Dispatchers.IO) {
+                dietRepo.syncProfileToCloud(target)
+            }
+            if (synced &&
+                _isDarkMode.value == target.darkModeTheme &&
+                _isHighContrast.value == target.highContrastTheme
+            ) {
+                prefs.edit { putBoolean(KEY_PENDING_THEME_SYNC, false) }
             }
         }
     }
@@ -1100,7 +1198,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 feedbackRepo.submitFeedback(feedback)
                 _snackbarMessage.value = "Thank you! Your feedback helps Mindful Diet improve."
                 onComplete(true)
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 _snackbarMessage.value = "Feedback saved locally."
                 onComplete(true)
             }
@@ -1117,5 +1215,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun getTodayDateString(): String {
         return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+    }
+
+    companion object {
+        private const val KEY_DARK_MODE = "dark_mode_theme"
+        private const val KEY_HIGH_CONTRAST = "high_contrast_theme"
+        private const val KEY_PENDING_THEME_SYNC = "pending_theme_sync"
     }
 }

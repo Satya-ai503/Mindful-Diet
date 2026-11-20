@@ -314,9 +314,17 @@ class MindfulDietRepository(
         return database.userProfileDao().getProfile(userId)
     }
 
-    suspend fun updateProfile(profile: UserProfileEntity) {
+    suspend fun saveProfileLocal(profile: UserProfileEntity) {
         database.userProfileDao().insertOrUpdateProfile(profile)
-        firestoreSync?.syncUserProfile(profile)
+    }
+
+    suspend fun syncProfileToCloud(profile: UserProfileEntity): Boolean {
+        return firestoreSync?.syncUserProfile(profile) ?: true
+    }
+
+    suspend fun updateProfile(profile: UserProfileEntity): Boolean {
+        saveProfileLocal(profile)
+        return syncProfileToCloud(profile)
     }
 
     // FOODS & RECIPES

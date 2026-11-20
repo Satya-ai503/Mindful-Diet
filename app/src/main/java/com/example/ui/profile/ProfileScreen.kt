@@ -85,6 +85,8 @@ import com.example.ui.MainViewModel
 fun ProfileScreen(viewModel: MainViewModel) {
     val profile by viewModel.currentUserProfile.collectAsStateWithLifecycle()
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
+    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+    val isHighContrast by viewModel.isHighContrast.collectAsStateWithLifecycle()
 
     var showMethodologyDialog by remember { mutableStateOf(false) }
     var showAllergiesDialog by remember { mutableStateOf(false) }
@@ -315,9 +317,9 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         }
                     }
                     Switch(
-                        checked = profile?.darkModeTheme ?: false,
+                        checked = isDarkMode,
                         onCheckedChange = { isDark ->
-                            profile?.let { viewModel.updateProfile(it.copy(darkModeTheme = isDark)) }
+                            viewModel.setDarkMode(isDark)
                         },
                         modifier = Modifier.testTag("switch_dark_theme")
                     )
@@ -339,9 +341,9 @@ fun ProfileScreen(viewModel: MainViewModel) {
                         }
                     }
                     Switch(
-                        checked = profile?.highContrastTheme ?: false,
+                        checked = isHighContrast,
                         onCheckedChange = { isHC ->
-                            profile?.let { viewModel.updateProfile(it.copy(highContrastTheme = isHC)) }
+                            viewModel.setHighContrast(isHC)
                         },
                         modifier = Modifier.testTag("switch_high_contrast")
                     )

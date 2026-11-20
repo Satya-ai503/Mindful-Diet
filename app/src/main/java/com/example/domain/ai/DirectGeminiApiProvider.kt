@@ -183,7 +183,9 @@ class DirectGeminiApiProvider(
         var lastException: Exception? = null
         for (model in modelsToTry) {
             try {
-                Log.d(TAG, "Attempting Direct Gemini call with model: $model")
+                if (com.example.BuildConfig.DEBUG) {
+                    Log.d(TAG, "Attempting Direct Gemini call with model: $model")
+                }
                 return postGenerateContent(model = model, prompt = prompt, isJson = isJson, apiKey = apiKey)
             } catch (e: CancellationException) {
                 throw e

@@ -71,6 +71,7 @@ android {
   }
   lint {
     lintConfig = file("lint.xml")
+    checkAllWarnings = true
     abortOnError = false
   }
   dependenciesInfo {

@@ -50,14 +50,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val viewModel: MainViewModel = viewModel()
-            val profile by viewModel.currentUserProfile.collectAsStateWithLifecycle()
             val destination by viewModel.currentDestination.collectAsStateWithLifecycle()
             val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
             val showQuickLog by viewModel.showQuickLogDialog.collectAsStateWithLifecycle()
             val omniVoiceState by viewModel.omniVoiceState.collectAsStateWithLifecycle()
 
-            val isDark = profile?.darkModeTheme ?: false
-            val isHighContrast = profile?.highContrastTheme ?: false
+            val isDark by viewModel.isDarkMode.collectAsStateWithLifecycle()
+            val isHighContrast by viewModel.isHighContrast.collectAsStateWithLifecycle()
             val currentLanguage by viewModel.currentLanguage.collectAsStateWithLifecycle()
             val appStrings = if (currentLanguage == AppLanguage.HINDI) HindiStrings else EnglishStrings
 
