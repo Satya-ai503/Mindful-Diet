@@ -142,7 +142,7 @@ fun AuthScreen(viewModel: MainViewModel) {
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_mindful_logo),
-                    contentDescription = "Mindful Diet Logo",
+                    contentDescription = "NutriBites Logo",
                     modifier = Modifier
                         .size(108.dp)
                         .clip(RoundedCornerShape(24.dp))

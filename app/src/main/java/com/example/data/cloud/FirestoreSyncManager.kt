@@ -38,7 +38,9 @@ class FirestoreSyncManager(private val context: Context) {
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             docRef.set(data, SetOptions.merge()).await()
-            Log.d("FirestoreSync", "Successfully synced user account document to Firestore")
+            if (com.example.BuildConfig.DEBUG) {
+                Log.d("FirestoreSync", "Successfully synced user account document to Firestore")
+            }
         } catch (e: Exception) {
             Log.w("FirestoreSync", "Offline or failed to sync user document: ${e.message}")
         }
@@ -66,10 +68,14 @@ class FirestoreSyncManager(private val context: Context) {
                 "targetCalories" to profile.targetCalories,
                 "darkModeTheme" to profile.darkModeTheme,
                 "highContrastTheme" to profile.highContrastTheme,
+                "themeMode" to profile.themeMode,
+                "profileRevision" to profile.profileRevision,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             docRef.set(data, SetOptions.merge()).await()
-            Log.d("FirestoreSync", "Successfully synced user profile to Firestore")
+            if (com.example.BuildConfig.DEBUG) {
+                Log.d("FirestoreSync", "Successfully synced user profile to Firestore")
+            }
             true
         } catch (e: Exception) {
             Log.w("FirestoreSync", "Offline or failed to sync user profile: ${e.message}")
@@ -83,7 +89,7 @@ class FirestoreSyncManager(private val context: Context) {
             val data = mapOf(
                 "logId" to meal.id,
                 "uid" to meal.userId,
-                "mealType" to meal.mealType,
+                "mealType" to com.example.domain.MealCategory.normalizeStorageName(meal.mealType),
                 "dateString" to meal.dateString,
                 "foodName" to meal.foodName,
                 "portionQuantity" to meal.portionQuantity,
@@ -95,6 +101,13 @@ class FirestoreSyncManager(private val context: Context) {
                 "fat" to meal.fat,
                 "fiber" to meal.fiber,
                 "confirmed" to meal.isConfirmed,
+                "containerId" to meal.containerId,
+                "consumedAt" to meal.consumedAt,
+                "nutritionSource" to meal.nutritionSource,
+                "servingBasis" to meal.servingBasis,
+                "isNutritionPartial" to meal.isNutritionPartial,
+                "clientMutationId" to meal.clientMutationId,
+                "containerRevision" to meal.containerRevision,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             docRef.set(data, SetOptions.merge()).await()
@@ -246,7 +259,9 @@ class FirestoreSyncManager(private val context: Context) {
                     confirmedPantry = doc.getString("confirmedPantry") ?: "",
                     confirmedEquipment = doc.getString("confirmedEquipment") ?: "Kadai,Tawa,Pressure Cooker",
                     targetCalories = doc.getLong("targetCalories")?.toInt(),
-                    isOnboarded = true
+                    isOnboarded = true,
+                    themeMode = doc.getString("themeMode") ?: existingLocal?.themeMode ?: "system",
+                    profileRevision = doc.getLong("profileRevision") ?: existingLocal?.profileRevision ?: 1L
                 )
                 mergeProfileTheme(
                     cloudProfile = baseCloudProfile,
@@ -329,11 +344,17 @@ class FirestoreSyncManager(private val context: Context) {
                         else -> 100f
                     }
 
+                    val normalizedCat = com.example.domain.MealCategory.normalize(doc.getString("mealType"))
+                    val dateStr = doc.getString("dateString") ?: ""
+                    val createdTs = doc.getTimestamp("updatedAt")?.toDate()?.time ?: System.currentTimeMillis()
+                    val resolvedContainerId = doc.getString("containerId")?.takeIf { it.isNotBlank() }
+                        ?: com.example.domain.MealCategory.buildCanonicalContainerId(userId, dateStr, normalizedCat)
+
                     MealLogEntity(
                         id = doc.getString("logId") ?: doc.id,
                         userId = userId,
-                        mealType = doc.getString("mealType") ?: "Lunch",
-                        dateString = doc.getString("dateString") ?: "",
+                        mealType = normalizedCat.storageName,
+                        dateString = dateStr,
                         foodName = doc.getString("foodName") ?: "",
                         portionQuantity = portionFloat,
                         portionUnit = doc.getString("portionUnit") ?: "Katori",
@@ -344,7 +365,15 @@ class FirestoreSyncManager(private val context: Context) {
                         fat = fatFloat,
                         fiber = fibFloat,
                         isConfirmed = doc.getBoolean("confirmed") ?: true,
-                        createdAt = doc.getTimestamp("updatedAt")?.toDate()?.time ?: System.currentTimeMillis()
+                        createdAt = createdTs,
+                        containerId = resolvedContainerId,
+                        consumedAt = doc.getLong("consumedAt") ?: createdTs,
+                        nutritionSource = doc.getString("nutritionSource") ?: "ICMR/IFCT",
+                        servingBasis = doc.getString("servingBasis") ?: "per serving",
+                        isNutritionPartial = doc.getBoolean("isNutritionPartial")
+                            ?: (caloriesFloat == null || proFloat == null || carbFloat == null || fatFloat == null),
+                        clientMutationId = doc.getString("clientMutationId") ?: "",
+                        containerRevision = doc.getLong("containerRevision") ?: 1L
                     )
                 } catch (e: Exception) {
                     Log.w("FirestoreSync", "Error parsing meal log doc ${doc.id}: ${e.message}")
@@ -452,13 +481,16 @@ class FirestoreSyncManager(private val context: Context) {
                 }
             }
 
-            // 3. Pull meal logs
+            // 3. Pull meal logs & normalize into canonical meal containers (never violating single-container rule)
             val cloudMeals = fetchMealLogs(userId)
-            for (meal in cloudMeals) {
-                database.mealLogDao().insertMealLog(meal)
-            }
-            if (cloudMeals.isNotEmpty() && com.example.BuildConfig.DEBUG) {
-                Log.d("FirestoreSync", "Restored ${cloudMeals.size} meal logs from cloud for user $userId")
+            if (cloudMeals.isNotEmpty()) {
+                val mealService = com.example.domain.CanonicalMealService(
+                    store = com.example.data.repository.RoomCanonicalMealStore(database)
+                )
+                mealService.migrateLegacyItemsToCanonicalContainers(userId, cloudMeals)
+                if (com.example.BuildConfig.DEBUG) {
+                    Log.d("FirestoreSync", "Restored ${cloudMeals.size} meal logs into canonical containers from cloud for user $userId")
+                }
             }
 
             // 4. Pull water logs

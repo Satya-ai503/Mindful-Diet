@@ -18,8 +18,10 @@ import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.UserProfileChangeRequest
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
 import java.util.UUID
@@ -249,6 +251,8 @@ class AuthRepository(
         database.activityLogDao().deleteAllActivityLogsForUser(userId)
         database.waterLogDao().deleteAllWaterLogsForUser(userId)
         database.mealLogDao().deleteAllMealLogsForUser(userId)
+        database.mealContainerDao().deleteAllContainersForUser(userId)
+        database.targetHistoryDao().deleteTargetHistoryForUser(userId)
         database.userProfileDao().deleteProfile(userId)
         database.userDao().deleteUser(userId)
         try {
@@ -301,11 +305,89 @@ class AuthRepository(
     }
 }
 
+class RoomCanonicalMealStore(private val database: AppDatabase) : com.example.domain.CanonicalMealStore {
+    override suspend fun <T> runInTransaction(block: suspend () -> T): T {
+        return database.withTransaction { block() }
+    }
+
+    override suspend fun getContainer(userId: String, dateString: String, category: String): com.example.data.local.entity.MealContainerEntity? {
+        return database.mealContainerDao().getContainer(userId, dateString, category)
+    }
+
+    override suspend fun getContainerById(containerId: String, userId: String): com.example.data.local.entity.MealContainerEntity? {
+        return database.mealContainerDao().getContainerById(containerId, userId)
+    }
+
+    override suspend fun getContainersForDate(userId: String, dateString: String): List<com.example.data.local.entity.MealContainerEntity> {
+        return database.mealContainerDao().getContainersForDate(userId, dateString)
+    }
+
+    override suspend fun getContainersBetweenDates(userId: String, startDate: String, endDate: String): List<com.example.data.local.entity.MealContainerEntity> {
+        return database.mealContainerDao().getContainersBetweenDates(userId, startDate, endDate)
+    }
+
+    override suspend fun upsertContainer(container: com.example.data.local.entity.MealContainerEntity) {
+        database.mealContainerDao().upsertContainer(container)
+    }
+
+    override suspend fun deleteContainerById(containerId: String, userId: String) {
+        database.mealContainerDao().deleteContainerById(containerId, userId)
+    }
+
+    override suspend fun getItemsForContainer(containerId: String, userId: String): List<MealLogEntity> {
+        return database.mealLogDao().getMealLogsForContainer(containerId, userId)
+    }
+
+    override suspend fun getItemsForDate(userId: String, dateString: String): List<MealLogEntity> {
+        return database.mealLogDao().getMealLogsForDate(userId, dateString)
+    }
+
+    override suspend fun getItemsBetweenDates(userId: String, startDate: String, endDate: String): List<MealLogEntity> {
+        return database.mealLogDao().getMealLogsBetweenDates(userId, startDate, endDate)
+    }
+
+    override suspend fun getItemById(itemId: String, userId: String): MealLogEntity? {
+        return database.mealLogDao().getMealLogById(itemId, userId)
+    }
+
+    override suspend fun findItemByMutationId(userId: String, clientMutationId: String): MealLogEntity? {
+        return database.mealLogDao().findByClientMutationId(userId, clientMutationId)
+    }
+
+    override suspend fun upsertItem(item: MealLogEntity) {
+        database.mealLogDao().insertMealLog(item)
+    }
+
+    override suspend fun deleteItemById(itemId: String, userId: String) {
+        database.mealLogDao().deleteMealLogById(itemId, userId)
+    }
+
+    override suspend fun deleteItemsForContainer(containerId: String, userId: String) {
+        database.mealLogDao().deleteMealLogsForContainer(containerId, userId)
+    }
+}
+
 class MindfulDietRepository(
     private val database: AppDatabase,
     private val firestoreSync: com.example.data.cloud.FirestoreSyncManager? = null
 ) {
-    // PROFILE
+    private val waterMutex = kotlinx.coroutines.sync.Mutex()
+    private val stepMutex = kotlinx.coroutines.sync.Mutex()
+    private val processedWaterMutationIds = mutableSetOf<String>()
+
+    val canonicalMealService = com.example.domain.CanonicalMealService(
+        store = RoomCanonicalMealStore(database),
+        onAfterCommit = { affectedItems, deletedItemIds ->
+            for (item in affectedItems) {
+                firestoreSync?.syncMealLog(item)
+            }
+            for (deletedId in deletedItemIds) {
+                firestoreSync?.deleteMealLog(deletedId)
+            }
+        }
+    )
+
+    // PROFILE & TARGET HISTORY
     fun getProfileFlow(userId: String?): Flow<UserProfileEntity?> {
         return if (userId != null) database.userProfileDao().getProfileFlow(userId) else flowOf(null)
     }
@@ -316,6 +398,28 @@ class MindfulDietRepository(
 
     suspend fun saveProfileLocal(profile: UserProfileEntity) {
         database.userProfileDao().insertOrUpdateProfile(profile)
+    }
+
+    suspend fun recordTargetHistorySnapshot(
+        userId: String,
+        effectiveFromDate: String,
+        targetCalories: Int?,
+        dailyWaterTargetMl: Int?,
+        dailyStepTarget: Int?
+    ) {
+        val entry = com.example.data.local.entity.TargetHistoryEntity(
+            id = "th_${userId}_$effectiveFromDate",
+            userId = userId,
+            effectiveFromDate = effectiveFromDate,
+            targetCalories = targetCalories,
+            dailyWaterTargetMl = dailyWaterTargetMl,
+            dailyStepTarget = dailyStepTarget
+        )
+        database.targetHistoryDao().upsertTargetHistory(entry)
+    }
+
+    suspend fun getTargetHistory(userId: String): List<com.example.data.local.entity.TargetHistoryEntity> {
+        return database.targetHistoryDao().getTargetHistoryForUser(userId)
     }
 
     suspend fun syncProfileToCloud(profile: UserProfileEntity): Boolean {
@@ -333,94 +437,184 @@ class MindfulDietRepository(
 
     suspend fun searchFoods(query: String): List<FoodEntity> = database.foodDao().searchFoods(query)
 
-    // MEAL LOGGING
+    // CANONICAL MEAL LOGGING
     fun getMealLogsForDateFlow(userId: String, date: String): Flow<List<MealLogEntity>> =
         database.mealLogDao().getMealLogsForDateFlow(userId, date)
 
     fun getRecentMealLogsFlow(userId: String): Flow<List<MealLogEntity>> =
         database.mealLogDao().getRecentMealLogsFlow(userId)
 
+    suspend fun getCanonicalDayContainers(userId: String, date: String): List<com.example.domain.CanonicalMealContainer> {
+        return canonicalMealService.getCanonicalDayContainers(userId, date)
+    }
+
+    suspend fun getCanonicalContainer(
+        userId: String,
+        date: String,
+        category: com.example.domain.MealCategory
+    ): com.example.domain.CanonicalMealContainer {
+        return canonicalMealService.getCanonicalContainer(userId, date, category)
+    }
+
+    suspend fun addItemToCanonicalMeal(request: com.example.domain.AddMealItemRequest): com.example.domain.MealMutationResult {
+        return canonicalMealService.addItemToCanonicalMeal(request)
+    }
+
+    suspend fun editItemInCanonicalMeal(request: com.example.domain.EditMealItemRequest): com.example.domain.MealMutationResult {
+        return canonicalMealService.editItemInCanonicalMeal(request)
+    }
+
+    suspend fun removeItemFromCanonicalMeal(userId: String, itemId: String, expectedRevision: Long? = null): com.example.domain.MealMutationResult {
+        return canonicalMealService.removeItemFromCanonicalMeal(userId, itemId, expectedRevision)
+    }
+
+    suspend fun deleteMealContainer(
+        userId: String,
+        date: String,
+        category: com.example.domain.MealCategory,
+        expectedRevision: Long? = null
+    ): com.example.domain.MealMutationResult {
+        return canonicalMealService.deleteMealContainer(userId, date, category, expectedRevision)
+    }
+
+    suspend fun moveMealContainer(
+        userId: String,
+        sourceDate: String,
+        sourceCategory: com.example.domain.MealCategory,
+        targetDate: String,
+        targetCategory: com.example.domain.MealCategory,
+        strategy: com.example.domain.MoveConflictStrategy = com.example.domain.MoveConflictStrategy.ABORT_IF_OCCUPIED,
+        expectedSourceRevision: Long? = null
+    ): com.example.domain.MoveContainerResult {
+        return canonicalMealService.moveMealContainer(
+            userId = userId,
+            sourceDate = sourceDate,
+            sourceCategory = sourceCategory,
+            targetDate = targetDate,
+            targetCategory = targetCategory,
+            strategy = strategy,
+            expectedSourceRevision = expectedSourceRevision
+        )
+    }
+
+    /**
+     * Backward-compatible wrapper routing through the single canonical meal container contract.
+     */
     suspend fun logMeal(mealLog: MealLogEntity): Boolean {
-        // Prevent duplicate meal entries for identical meal type and food on the same day
-        val existing = database.mealLogDao().findExistingMeal(mealLog.userId, mealLog.dateString, mealLog.mealType, mealLog.foodName)
-        return if (existing != null && existing.id != mealLog.id) {
-            // Update portion of existing meal
-            val newPortion = existing.portionQuantity + mealLog.portionQuantity
-            val ratio = if (existing.portionQuantity > 0f) newPortion / existing.portionQuantity else 1f
-            val updated = existing.copy(
-                portionQuantity = newPortion,
-                calculatedGrams = existing.calculatedGrams * ratio,
-                calories = existing.calories?.times(ratio),
-                protein = existing.protein?.times(ratio),
-                carbs = existing.carbs?.times(ratio),
-                fat = existing.fat?.times(ratio),
-                fiber = existing.fiber?.times(ratio)
+        val result = canonicalMealService.addItemToCanonicalMeal(
+            com.example.domain.AddMealItemRequest(
+                userId = mealLog.userId,
+                dateString = mealLog.dateString,
+                category = com.example.domain.MealCategory.normalize(mealLog.mealType),
+                foodName = mealLog.foodName,
+                portionQuantity = mealLog.portionQuantity,
+                portionUnit = mealLog.portionUnit,
+                calculatedGrams = mealLog.calculatedGrams,
+                calories = mealLog.calories,
+                protein = mealLog.protein,
+                carbs = mealLog.carbs,
+                fat = mealLog.fat,
+                fiber = mealLog.fiber,
+                nutritionSource = mealLog.nutritionSource,
+                servingBasis = mealLog.servingBasis,
+                isNutritionPartial = mealLog.isNutritionPartial,
+                consumedAt = mealLog.consumedAt,
+                clientMutationId = mealLog.clientMutationId.ifBlank { mealLog.id }
             )
-            database.mealLogDao().updateMealLog(updated)
-            firestoreSync?.syncMealLog(updated)
-            true
-        } else {
-            database.mealLogDao().insertMealLog(mealLog)
-            firestoreSync?.syncMealLog(mealLog)
-            true
-        }
+        )
+        return result is com.example.domain.MealMutationResult.Success
     }
 
     suspend fun updateMeal(mealLog: MealLogEntity) {
-        database.mealLogDao().updateMealLog(mealLog)
-        firestoreSync?.syncMealLog(mealLog)
+        canonicalMealService.editItemInCanonicalMeal(
+            com.example.domain.EditMealItemRequest(
+                userId = mealLog.userId,
+                itemId = mealLog.id,
+                foodName = mealLog.foodName,
+                portionQuantity = mealLog.portionQuantity,
+                portionUnit = mealLog.portionUnit,
+                calculatedGrams = mealLog.calculatedGrams,
+                calories = mealLog.calories,
+                protein = mealLog.protein,
+                carbs = mealLog.carbs,
+                fat = mealLog.fat,
+                fiber = mealLog.fiber,
+                nutritionSource = mealLog.nutritionSource,
+                servingBasis = mealLog.servingBasis,
+                isNutritionPartial = mealLog.isNutritionPartial,
+                consumedAt = mealLog.consumedAt
+            )
+        )
     }
 
     suspend fun deleteMeal(mealLog: MealLogEntity) {
-        database.mealLogDao().deleteMealLog(mealLog)
-        firestoreSync?.deleteMealLog(mealLog.id)
+        canonicalMealService.removeItemFromCanonicalMeal(mealLog.userId, mealLog.id)
     }
 
     suspend fun deleteMealById(id: String, userId: String) {
-        database.mealLogDao().deleteMealLogById(id, userId)
-        firestoreSync?.deleteMealLog(id)
+        canonicalMealService.removeItemFromCanonicalMeal(userId, id)
     }
 
     suspend fun getMealLogsBetweenDates(userId: String, startDate: String, endDate: String): List<MealLogEntity> {
         return database.mealLogDao().getMealLogsBetweenDates(userId, startDate, endDate)
     }
 
-    // WATER
+    // WATER (with idempotency & serialization to prevent double writes on rapid taps/retries)
     fun getWaterLogsForDateFlow(userId: String, date: String): Flow<List<WaterLogEntity>> =
         database.waterLogDao().getWaterLogsForDateFlow(userId, date)
 
-    suspend fun logWater(waterLog: WaterLogEntity) {
-        database.waterLogDao().insertWaterLog(waterLog)
-        firestoreSync?.syncWaterLog(waterLog)
+    suspend fun logWater(waterLog: WaterLogEntity, mutationId: String = waterLog.id): Boolean {
+        return waterMutex.withLock {
+            if (!processedWaterMutationIds.add(mutationId)) {
+                return@withLock false
+            }
+            database.waterLogDao().insertWaterLog(waterLog)
+            firestoreSync?.syncWaterLog(waterLog)
+            true
+        }
     }
 
     suspend fun deleteWaterLog(id: String, userId: String) {
-        database.waterLogDao().deleteWaterLogById(id, userId)
-        firestoreSync?.deleteWaterLog(id)
+        waterMutex.withLock {
+            database.waterLogDao().deleteWaterLogById(id, userId)
+            firestoreSync?.deleteWaterLog(id)
+        }
     }
 
     suspend fun getWaterLogsBetweenDates(userId: String, startDate: String, endDate: String): List<WaterLogEntity> {
         return database.waterLogDao().getWaterLogsBetweenDates(userId, startDate, endDate)
     }
 
-    // ACTIVITY / STEPS
+    // ACTIVITY / STEPS (explicit replace vs add semantics)
     fun getActivityLogForDateFlow(userId: String, date: String): Flow<ActivityLogEntity?> =
         database.activityLogDao().getActivityLogForDateFlow(userId, date)
 
-    suspend fun logSteps(userId: String, date: String, steps: Int) {
-        val existing = database.activityLogDao().getActivityLogForDate(userId, date)
-        val entity = if (existing != null) {
-            existing.copy(steps = steps)
-        } else {
-            ActivityLogEntity(
-                id = UUID.randomUUID().toString(),
-                userId = userId,
-                dateString = date,
-                steps = steps
-            )
+    suspend fun logSteps(
+        userId: String,
+        date: String,
+        stepsValue: Int,
+        mode: com.example.domain.StepUpdateMode = com.example.domain.StepUpdateMode.REPLACE_TOTAL
+    ): Int {
+        return stepMutex.withLock {
+            val existing = database.activityLogDao().getActivityLogForDate(userId, date)
+            val resolvedSteps = when (mode) {
+                com.example.domain.StepUpdateMode.REPLACE_TOTAL -> stepsValue.coerceAtLeast(0)
+                com.example.domain.StepUpdateMode.ADD_DELTA -> ((existing?.steps ?: 0) + stepsValue.coerceAtLeast(0)).coerceAtLeast(0)
+            }
+            val entity = if (existing != null) {
+                existing.copy(steps = resolvedSteps)
+            } else {
+                ActivityLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    userId = userId,
+                    dateString = date,
+                    steps = resolvedSteps
+                )
+            }
+            database.activityLogDao().insertOrUpdateActivityLog(entity)
+            firestoreSync?.syncActivityLog(entity)
+            resolvedSteps
         }
-        database.activityLogDao().insertOrUpdateActivityLog(entity)
-        firestoreSync?.syncActivityLog(entity)
     }
 
     suspend fun getActivityLogsBetweenDates(userId: String, startDate: String, endDate: String): List<ActivityLogEntity> {

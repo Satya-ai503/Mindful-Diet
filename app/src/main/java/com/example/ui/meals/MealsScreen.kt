@@ -21,8 +21,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.Mic
@@ -31,12 +37,14 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -45,11 +53,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,13 +64,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.entity.MealLogEntity
+import com.example.domain.LocalDateUtils
+import com.example.domain.MealCategory
 import com.example.domain.RecipeRecommendationEngine
-import com.example.ui.i18n.AppLanguage
-import com.example.ui.i18n.AppLocalizer
-import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.MainViewModel
 import com.example.ui.components.FoodFitBadge
 import com.example.ui.components.MacroPill
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.AppLocalizer
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.MindfulTerracotta
 import com.example.ui.theme.MindfulTurmeric
 
@@ -72,46 +82,76 @@ import com.example.ui.theme.MindfulTurmeric
 @Composable
 fun MealsScreen(viewModel: MainViewModel) {
     val strings = LocalAppStrings.current
+    val isHindi = strings.language == AppLanguage.HINDI
     val profile by viewModel.currentUserProfile.collectAsStateWithLifecycle()
     val allRecipes by viewModel.allRecipes.collectAsStateWithLifecycle()
     val allFoods by viewModel.allFoods.collectAsStateWithLifecycle()
+    val currentDate by viewModel.currentDate.collectAsStateWithLifecycle()
+    val canonicalContainers by viewModel.canonicalDayContainers.collectAsStateWithLifecycle()
+    val dailySummary by viewModel.dailyCanonicalSummary.collectAsStateWithLifecycle()
+    val selectedTab by viewModel.mealsSelectedTab.collectAsStateWithLifecycle()
 
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Recipe Library, 1 = Food-Fit Assessment
+    // Multi-select recipe filters (OR within each group, AND across groups)
+    var recipeSearchQuery by remember { mutableStateOf("") }
+    var selectedRegions by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedMealTypes by remember { mutableStateOf<Set<MealCategory>>(emptySet()) }
+    var selectedSpices by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var onlyPantryReady by remember { mutableStateOf(false) }
 
-    // Filters for Recipes
-    var selectedRegionFilter by remember { mutableStateOf("All") }
-    var selectedMealTypeFilter by remember { mutableStateOf("All") }
-    var selectedSpiceFilter by remember { mutableStateOf("All") }
-    var onlyPantryAvailable by remember { mutableStateOf(false) }
-
-    // Search query for food-fit
+    // Search query for Check Food tab
     var foodSearchQuery by remember { mutableStateOf("") }
+
+    // Confirmation dialog state for diary item deletion
+    var itemPendingDelete by remember { mutableStateOf<MealLogEntity?>(null) }
 
     // Detail dialog states
     val selectedRecipeDetail by viewModel.selectedRecipeForDetail.collectAsStateWithLifecycle()
     val selectedFoodFit by viewModel.selectedFoodForFitAssessment.collectAsStateWithLifecycle()
 
-    // Deterministic evaluation of all recipes
     val evaluatedRecipes = remember(allRecipes, profile) {
         RecipeRecommendationEngine.getRecommendedRecipes(allRecipes, profile)
     }
 
-    // Filtered recipes (memoized)
+    val availableRegions = remember(allRecipes) {
+        val fromData = allRecipes.map { it.regionalCuisine.trim() }.filter { it.isNotBlank() }.distinct()
+        if (fromData.isNotEmpty()) fromData else listOf("North Indian", "South Indian", "Odia", "Bengali", "Gujarati", "Maharashtrian")
+    }
+
+    val hasActiveRecipeFilters = recipeSearchQuery.isNotBlank() ||
+        selectedRegions.isNotEmpty() ||
+        selectedMealTypes.isNotEmpty() ||
+        selectedSpices.isNotEmpty() ||
+        onlyPantryReady
+
     val filteredRecipes = remember(
         evaluatedRecipes,
-        selectedRegionFilter,
-        selectedMealTypeFilter,
-        selectedSpiceFilter,
-        onlyPantryAvailable
+        recipeSearchQuery,
+        selectedRegions,
+        selectedMealTypes,
+        selectedSpices,
+        onlyPantryReady
     ) {
         evaluatedRecipes.filter { eval ->
             val rec = eval.recipe
-            val matchRegion = selectedRegionFilter == "All" || rec.regionalCuisine.contains(selectedRegionFilter, ignoreCase = true)
-            val matchMealType = selectedMealTypeFilter == "All" || rec.mealType.equals(selectedMealTypeFilter, ignoreCase = true)
-            val matchSpice = selectedSpiceFilter == "All" || rec.spiceLevel.equals(selectedSpiceFilter, ignoreCase = true)
-            val matchPantry = !onlyPantryAvailable || eval.pantryMatchPercent >= 60
-            matchRegion && matchMealType && matchSpice && matchPantry
+            val matchQuery = recipeSearchQuery.isBlank() ||
+                rec.name.contains(recipeSearchQuery, ignoreCase = true) ||
+                rec.ingredients.contains(recipeSearchQuery, ignoreCase = true) ||
+                rec.regionalCuisine.contains(recipeSearchQuery, ignoreCase = true)
+            val matchRegion = selectedRegions.isEmpty() ||
+                selectedRegions.any { r -> rec.regionalCuisine.contains(r, ignoreCase = true) }
+            val matchMealType = selectedMealTypes.isEmpty() ||
+                selectedMealTypes.contains(MealCategory.normalize(rec.mealType))
+            val matchSpice = selectedSpices.isEmpty() ||
+                selectedSpices.any { s -> rec.spiceLevel.equals(s, ignoreCase = true) }
+            // Strict Pantry Ready: true ONLY when pantry is non-empty and every required ingredient is confirmed present
+            val matchPantry = !onlyPantryReady || eval.isPantryReady
+            matchQuery && matchRegion && matchMealType && matchSpice && matchPantry
         }
+    }
+
+    val todayIso = remember { LocalDateUtils.todayLocalDate() }
+    val friendlyDate = remember(currentDate, strings.language) {
+        LocalDateUtils.formatFriendlyLocalDate(currentDate, strings.language)
     }
 
     Column(
@@ -121,465 +161,704 @@ fun MealsScreen(viewModel: MainViewModel) {
             .statusBarsPadding()
             .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
-        // Screen Header
         Text(
-            text = strings.mealPlannerTitle,
+            text = strings.mealsAndDiaryTitle,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = if (strings.language == AppLanguage.HINDI) 
-                "भारतीय संस्कृति एवं आईसीएमआर मानकों पर आधारित व्यंजन और उपयुक्तता जांच।" 
-            else 
-                "Deterministic, culturally authentic recipes and food-fit assessment.",
+            text = if (isHindi) {
+                "अपनी भोजन डायरी प्रबंधित करें, भारतीय व्यंजन खोजें और खाद्य उपयुक्तता जांचें।"
+            } else {
+                "Track your daily food diary, discover culturally rooted recipes, and check food fit."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 12.dp)
         )
 
-        // Tab Row
+        // 3-Tab Row: My Diary (default) | Find Recipes | Check Food
         TabRow(
-            selectedTabIndex = selectedTab,
+            selectedTabIndex = selectedTab.coerceIn(0, 2),
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.primary
         ) {
             Tab(
                 selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                text = { Text(if (strings.language == AppLanguage.HINDI) "व्यंजन सूची" else "Recipe Library", fontWeight = FontWeight.SemiBold) },
-                modifier = Modifier.testTag("tab_recipe_library")
+                onClick = { viewModel.mealsSelectedTab.value = 0 },
+                text = { Text(strings.tabMyDiary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1) },
+                modifier = Modifier.testTag("tab_my_diary")
             )
             Tab(
                 selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = { Text(strings.tabFoodFit, fontWeight = FontWeight.SemiBold) },
+                onClick = { viewModel.mealsSelectedTab.value = 1 },
+                text = { Text(strings.tabFindRecipes, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1) },
+                modifier = Modifier.testTag("tab_recipe_library")
+            )
+            Tab(
+                selected = selectedTab == 2,
+                onClick = { viewModel.mealsSelectedTab.value = 2 },
+                text = { Text(strings.tabCheckFood, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1) },
                 modifier = Modifier.testTag("tab_food_fit")
             )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        if (selectedTab == 0) {
-            // RECIPE LIBRARY TAB
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                // Filter Chips
-                Text(strings.regionalCuisine, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(vertical = 4.dp)
-                ) {
-                    listOf("All", "North Indian", "South Indian", "Odia", "Bengali", "Gujarati", "Maharashtrian").forEach { reg ->
-                        val displayReg = if (reg == "All") strings.all else AppLocalizer.localizeRegion(reg, strings.language)
-                        FilterChip(
-                            selected = selectedRegionFilter == reg,
-                            onClick = { selectedRegionFilter = reg },
-                            label = { Text(displayReg, fontSize = 12.sp) }
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(strings.selectMealType, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf("All", "Breakfast", "Lunch", "Dinner", "Snack").forEach { mt ->
-                                val displayMt = when (mt) {
-                                    "All" -> strings.all
-                                    "Breakfast" -> strings.breakfast
-                                    "Lunch" -> strings.lunch
-                                    "Dinner" -> strings.dinner
-                                    "Snack" -> strings.snack
-                                    else -> mt
-                                }
-                                FilterChip(
-                                    selected = selectedMealTypeFilter == mt,
-                                    onClick = { selectedMealTypeFilter = mt },
-                                    label = { Text(displayMt, fontSize = 11.sp) }
-                                )
-                            }
-                        }
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(if (strings.language == AppLanguage.HINDI) "रसोई मिलान" else "Pantry Match", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        FilterChip(
-                            selected = onlyPantryAvailable,
-                            onClick = { onlyPantryAvailable = !onlyPantryAvailable },
-                            label = { Text(if (strings.language == AppLanguage.HINDI) "रसोई में उपलब्ध" else "Pantry Ready", fontSize = 11.sp) },
-                            leadingIcon = if (onlyPantryAvailable) {
-                                { Icon(Icons.Default.Kitchen, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                            } else null
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                if (filteredRecipes.isEmpty()) {
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 24.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = if (strings.language == AppLanguage.HINDI) "आपकी वर्तमान प्राथमिकताओं के आधार पर कोई उपयुक्त व्यंजन नहीं मिला।" else "No suitable recipes found based on your current preferences.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = if (strings.language == AppLanguage.HINDI) "अपने क्षेत्रीय व्यंजन या रसोई फिल्टर का दायरा बदलकर देखें।" else "Try broadening your regional cuisine or pantry filter.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                } else {
-                    filteredRecipes.forEach { eval ->
-                        val rec = eval.recipe
-                        val regName = AppLocalizer.localizeRegion(rec.regionalCuisine, strings.language)
-                        val spiceName = AppLocalizer.localizeSpice(rec.spiceLevel, strings.language)
-                        val mtName = when (rec.mealType) {
-                            "Breakfast" -> strings.breakfast
-                            "Lunch" -> strings.lunch
-                            "Dinner" -> strings.dinner
-                            "Snack" -> strings.snack
-                            else -> rec.mealType
-                        }
-                        Card(
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 6.dp)
-                                .clickable { viewModel.openRecipeDetail(rec) }
-                                .testTag("card_recipe_${rec.recipeId}")
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = rec.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "$regName • $mtName • $spiceName",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-
-                                    // Pantry match pill
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (eval.pantryMatchPercent >= 80) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Kitchen,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "${eval.pantryMatchPercent}% ${strings.pantryMatched}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(8.dp))
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            Icons.Default.AccessTime,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(14.dp),
-                                            tint = MaterialTheme.colorScheme.outline
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "${rec.prepTimeMinutes + rec.cookTimeMinutes} ${strings.mins}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    val cookwareList = rec.cookware.split(",").map { AppLocalizer.localizeCookware(it.trim(), strings.language) }.joinToString(", ")
-                                    Text(
-                                        text = "${strings.cookwareLabel}: $cookwareList",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                // Macros
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    MacroPill(
-                                        label = strings.calories,
-                                        value = if (rec.caloriesPerServing != null) "${rec.caloriesPerServing.toInt()} kcal" else strings.unknown,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    MacroPill(
-                                        label = strings.protein,
-                                        value = if (rec.proteinPerServing != null) "${rec.proteinPerServing}g" else strings.unknown,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    MacroPill(
-                                        label = strings.carbs,
-                                        value = if (rec.carbsPerServing != null) "${rec.carbsPerServing}g" else strings.unknown,
-                                        color = MindfulTurmeric
-                                    )
-                                    MacroPill(
-                                        label = strings.fat,
-                                        value = if (rec.fatPerServing != null) "${rec.fatPerServing}g" else strings.unknown,
-                                        color = MindfulTerracotta
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(72.dp))
-            }
-        } else {
-            // FOOD-FIT ASSESSMENT TAB
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                OutlinedTextField(
-                    value = foodSearchQuery,
-                    onValueChange = { foodSearchQuery = it },
-                    label = { Text(strings.searchFoodPlaceholder) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = if (foodSearchQuery.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { foodSearchQuery = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear")
-                            }
-                        }
-                    } else null,
-                    singleLine = true,
+        when (selectedTab) {
+            0 -> {
+                // TAB 0: MY DIARY (Default)
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_food_fit_search")
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Safety disclaimer card
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    modifier = Modifier.fillMaxWidth()
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Default.Shield,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = if (strings.language == AppLanguage.HINDI)
-                                "खाद्य उपयुक्तता जांच आपकी प्रोफाइल पर आधारित है। कृपया सामग्री की स्वयं भी पुष्टि करें।"
-                            else
-                                "Food-Fit assessments are deterministic rule evaluations based on your declared profile. Never make guaranteed allergen-free assumptions; always verify actual prepared ingredients.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                val foodsToDisplay = remember(allFoods, foodSearchQuery) {
-                    allFoods.filter {
-                        foodSearchQuery.isEmpty() ||
-                            it.name.contains(foodSearchQuery, ignoreCase = true) ||
-                            it.regionalNames.contains(foodSearchQuery, ignoreCase = true) ||
-                            it.category.contains(foodSearchQuery, ignoreCase = true)
-                    }
-                }
-
-                foodsToDisplay.forEach { food ->
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = CardDefaults.outlinedCardBorder(),
+                    // Local Date Selector
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 1.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                            .clickable { viewModel.assessFoodFit(food) }
-                            .testTag("item_food_fit_${food.foodId}")
+                            .testTag("meals_date_selector")
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            IconButton(
+                                onClick = { viewModel.shiftSelectedDate(-1) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("btn_diary_prev_date")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = if (isHindi) "पिछला दिन" else "Previous day")
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(friendlyDate, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Text(
-                                    text = food.name,
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                                Text(
-                                    text = "${food.regionalNames} • ${AppLocalizer.localizeCategory(food.category, strings.language)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "1 ${food.defaultUnit} (${food.gramsPerDefaultUnit.toInt()}g) • ${food.caloriesPer100g?.toInt() ?: strings.unknown} kcal/100g",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = "${dailySummary.totalCalories?.toInt()?.let { "$it kcal" } ?: if (dailySummary.totalItemsCount == 0) "0 kcal" else strings.unknown} • ${dailySummary.totalItemsCount} ${if (isHindi) "आइटम" else "item(s)"}",
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                            Button(
-                                onClick = { viewModel.assessFoodFit(food) },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.testTag("btn_check_fit_${food.foodId}")
+                            IconButton(
+                                onClick = { viewModel.shiftSelectedDate(1) },
+                                enabled = currentDate < todayIso,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("btn_diary_next_date")
                             ) {
-                                Text(strings.assessFoodFitBtn, fontSize = 12.sp)
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = if (isHindi) "अगला दिन" else "Next day")
                             }
                         }
                     }
+
+                    if (dailySummary.hasPartialNutrients) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = if (isHindi) {
+                                    "${strings.partialNutritionBadge}: ${dailySummary.missingNutrientItemCount} आइटम में कुछ पोषक तत्व अज्ञात हैं।"
+                                } else {
+                                    "${strings.partialNutritionBadge}: ${dailySummary.missingNutrientItemCount} logged item(s) have unknown nutrient fields (not zero)."
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    // 4 Canonical Category Groups
+                    canonicalContainers.forEach { container ->
+                        val catLabel = when (container.category) {
+                            MealCategory.BREAKFAST -> strings.breakfast
+                            MealCategory.LUNCH -> strings.lunch
+                            MealCategory.DINNER -> strings.dinner
+                            MealCategory.SNACKS -> strings.snack
+                        }
+                        val calSubtitle = when {
+                            !container.hasRecord -> strings.noMealsLoggedLabel
+                            container.isRecordedZeroCalories -> strings.recordedZeroKcal
+                            container.totalCalories != null -> "${container.totalCalories!!.toInt()} kcal${if (container.hasPartialNutrients) " • ${strings.partialNutritionBadge}" else ""}"
+                            else -> strings.unknown
+                        }
+
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("diary_group_${container.category.storageName}")
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = catLabel,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = calSubtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { viewModel.openCanonicalMealEditor(container.category, currentDate) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.testTag("btn_diary_add_${container.category.storageName}")
+                                    ) {
+                                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = if (container.hasRecord) {
+                                                if (isHindi) "प्रबंधित करें" else "Add / Edit"
+                                            } else {
+                                                strings.addBtn
+                                            },
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
+
+                                if (container.confirmedItems.isNotEmpty()) {
+                                    container.confirmedItems.forEach { meal ->
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(meal.foodName, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                                                    Text(
+                                                        text = "${meal.portionQuantity} ${meal.portionUnit} (${meal.calculatedGrams.toInt()}g) • ${meal.calories?.let { "${it.toInt()} kcal" } ?: strings.unknown}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                Row {
+                                                    IconButton(
+                                                        onClick = {
+                                                            viewModel.openCanonicalMealEditor(
+                                                                category = container.category,
+                                                                dateString = currentDate,
+                                                                prefill = MainViewModel.MealEditorPrefill(editingItem = meal)
+                                                            )
+                                                        },
+                                                        modifier = Modifier
+                                                            .size(40.dp)
+                                                            .testTag("btn_diary_edit_item_${meal.id}")
+                                                    ) {
+                                                        Icon(Icons.Default.Edit, contentDescription = "${strings.edit} ${meal.foodName}", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                                    }
+                                                    IconButton(
+                                                        onClick = { itemPendingDelete = meal },
+                                                        modifier = Modifier
+                                                            .size(40.dp)
+                                                            .testTag("btn_diary_delete_item_${meal.id}")
+                                                    ) {
+                                                        Icon(Icons.Default.Delete, contentDescription = "${strings.delete} ${meal.foodName}", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(72.dp))
                 }
-                Spacer(modifier = Modifier.height(72.dp))
+            }
+
+            1 -> {
+                // TAB 1: FIND RECIPES
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = recipeSearchQuery,
+                        onValueChange = { recipeSearchQuery = it },
+                        label = { Text(if (isHindi) "व्यंजन या सामग्री खोजें..." else "Search recipes or ingredients...") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = if (recipeSearchQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { recipeSearchQuery = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        } else null,
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_recipe_search")
+                    )
+
+                    // Multi-select Cuisine Chips (OR within group)
+                    Text(strings.regionalCuisine, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        availableRegions.forEach { reg ->
+                            val isSel = selectedRegions.contains(reg)
+                            FilterChip(
+                                selected = isSel,
+                                onClick = {
+                                    selectedRegions = if (isSel) selectedRegions - reg else selectedRegions + reg
+                                },
+                                label = { Text(AppLocalizer.localizeRegion(reg, strings.language), fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    // Multi-select Meal Type Chips
+                    Text(strings.selectMealType, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        MealCategory.ALL_IN_ORDER.forEach { mt ->
+                            val isSel = selectedMealTypes.contains(mt)
+                            val displayMt = when (mt) {
+                                MealCategory.BREAKFAST -> strings.breakfast
+                                MealCategory.LUNCH -> strings.lunch
+                                MealCategory.DINNER -> strings.dinner
+                                MealCategory.SNACKS -> strings.snack
+                            }
+                            FilterChip(
+                                selected = isSel,
+                                onClick = {
+                                    selectedMealTypes = if (isSel) selectedMealTypes - mt else selectedMealTypes + mt
+                                },
+                                label = { Text(displayMt, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    // Spice + Strict Pantry Ready Row
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("Mild", "Medium", "Spicy").forEach { sp ->
+                            val isSel = selectedSpices.contains(sp)
+                            FilterChip(
+                                selected = isSel,
+                                onClick = {
+                                    selectedSpices = if (isSel) selectedSpices - sp else selectedSpices + sp
+                                },
+                                label = { Text(AppLocalizer.localizeSpice(sp, strings.language), fontSize = 11.sp) }
+                            )
+                        }
+                        FilterChip(
+                            selected = onlyPantryReady,
+                            onClick = { onlyPantryReady = !onlyPantryReady },
+                            label = { Text(if (isHindi) "रसोई में पूर्ण उपलब्ध" else "Pantry Ready", fontSize = 11.sp) },
+                            leadingIcon = if (onlyPantryReady) {
+                                { Icon(Icons.Default.Kitchen, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                            } else null,
+                            modifier = Modifier.testTag("chip_filter_pantry_ready")
+                        )
+                    }
+
+                    // Active Filter Summary + Clear/Reset
+                    if (hasActiveRecipeFilters) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isHindi) "${filteredRecipes.size} व्यंजन मिले" else "${filteredRecipes.size} matching recipe(s)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            TextButton(
+                                onClick = {
+                                    recipeSearchQuery = ""
+                                    selectedRegions = emptySet()
+                                    selectedMealTypes = emptySet()
+                                    selectedSpices = emptySet()
+                                    onlyPantryReady = false
+                                },
+                                modifier = Modifier.testTag("btn_clear_recipe_filters")
+                            ) {
+                                Text(if (isHindi) "फ़िल्टर रीसेट करें" else "Clear / Reset", fontSize = 12.sp)
+                            }
+                        }
+                    }
+
+                    if (filteredRecipes.isEmpty()) {
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(32.dp))
+                                Text(
+                                    text = if (isHindi) "इन फ़िल्टर और आपकी सुरक्षा नियमों के अनुसार कोई व्यंजन नहीं मिला।" else "No recipes match your current filters and saved dietary safety rules.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = if (onlyPantryReady) {
+                                        if (isHindi) "रसोई में पूर्ण उपलब्ध (Pantry Ready) के लिए सभी आवश्यक सामग्री आपकी प्रोफ़ाइल में पुष्टि होनी चाहिए।"
+                                        else "\"Pantry Ready\" requires every recipe ingredient to be confirmed in your Profile pantry."
+                                    } else {
+                                        if (isHindi) "कृपया फ़िल्टर कम करें या रीसेट करें।" else "Try clearing one or more filters to broaden results."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                if (hasActiveRecipeFilters) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            recipeSearchQuery = ""
+                                            selectedRegions = emptySet()
+                                            selectedMealTypes = emptySet()
+                                            selectedSpices = emptySet()
+                                            onlyPantryReady = false
+                                        }
+                                    ) {
+                                        Text(if (isHindi) "फ़िल्टर रीसेट करें" else "Reset Filters")
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        filteredRecipes.forEach { eval ->
+                            val rec = eval.recipe
+                            val regName = AppLocalizer.localizeRegion(rec.regionalCuisine, strings.language)
+                            val spiceName = AppLocalizer.localizeSpice(rec.spiceLevel, strings.language)
+                            val mtName = when (MealCategory.normalize(rec.mealType)) {
+                                MealCategory.BREAKFAST -> strings.breakfast
+                                MealCategory.LUNCH -> strings.lunch
+                                MealCategory.DINNER -> strings.dinner
+                                MealCategory.SNACKS -> strings.snack
+                            }
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.openRecipeDetail(rec) }
+                                    .testTag("card_recipe_${rec.recipeId}")
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(rec.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                            Text("$regName • $mtName • $spiceName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                        }
+                                        // Strict Pantry Ready vs Pantry Match badge
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (eval.isPantryReady) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Icon(
+                                                    if (eval.isPantryReady) Icons.Default.CheckCircle else Icons.Default.Kitchen,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = when {
+                                                        eval.isPantryReady -> if (isHindi) "रसोई तैयार" else "Pantry Ready"
+                                                        !eval.hasConfirmedPantry -> if (isHindi) "रसोई अज्ञात" else "Pantry not set"
+                                                        else -> "${eval.pantryMatchPercent}% ${strings.pantryMatched}"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.outline)
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("${rec.prepTimeMinutes + rec.cookTimeMinutes} ${strings.mins}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text(
+                                            text = if (isHindi) "प्रति सर्विंग (${rec.servingSize})" else "Per serving (${rec.servingSize})",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        MacroPill(label = strings.calories, value = rec.caloriesPerServing?.let { "${it.toInt()} kcal" } ?: strings.unknown, color = MaterialTheme.colorScheme.primary)
+                                        MacroPill(label = strings.protein, value = rec.proteinPerServing?.let { "${it}g" } ?: strings.unknown, color = MaterialTheme.colorScheme.primary)
+                                        MacroPill(label = strings.carbs, value = rec.carbsPerServing?.let { "${it}g" } ?: strings.unknown, color = MindfulTurmeric)
+                                        MacroPill(label = strings.fat, value = rec.fatPerServing?.let { "${it}g" } ?: strings.unknown, color = MindfulTerracotta)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(72.dp))
+                }
+            }
+
+            else -> {
+                // TAB 2: CHECK FOOD (Food-Fit Assessment)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    OutlinedTextField(
+                        value = foodSearchQuery,
+                        onValueChange = { foodSearchQuery = it },
+                        label = { Text(strings.searchFoodPlaceholder) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = if (foodSearchQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { foodSearchQuery = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear")
+                                }
+                            }
+                        } else null,
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_food_fit_search")
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = if (isHindi) {
+                                    "खाद्य जांच आपकी सहेजी गई एलर्जी, परहेज और आहार शैली पर आधारित है। अनुपस्थित सामग्री या क्रॉस-कॉन्टैक्ट से सुरक्षा की गारंटी नहीं दी जा सकती — कृपया वास्तविक लेबल और तैयारी की पुष्टि करें।"
+                                } else {
+                                    "Food checks evaluate available ingredient and ICMR nutrient data against your saved restrictions. Missing ingredients or cross-contact cannot be ruled out; always verify actual labels and preparation."
+                                },
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    val foodsToDisplay = remember(allFoods, foodSearchQuery) {
+                        allFoods.filter {
+                            foodSearchQuery.isEmpty() ||
+                                it.name.contains(foodSearchQuery, ignoreCase = true) ||
+                                it.regionalNames.contains(foodSearchQuery, ignoreCase = true) ||
+                                it.category.contains(foodSearchQuery, ignoreCase = true)
+                        }
+                    }
+
+                    foodsToDisplay.forEach { food ->
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = CardDefaults.outlinedCardBorder(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clickable { viewModel.assessFoodFit(food) }
+                                .testTag("item_food_fit_${food.foodId}")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(food.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        "${food.regionalNames} • ${AppLocalizer.localizeCategory(food.category, strings.language)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        "1 ${food.defaultUnit} (${food.gramsPerDefaultUnit.toInt()}g) • ${food.caloriesPer100g?.toInt()?.let { "$it kcal/100g" } ?: strings.unknown}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Button(
+                                    onClick = { viewModel.assessFoodFit(food) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.testTag("btn_check_fit_${food.foodId}")
+                                ) {
+                                    Text(strings.assessFoodFitBtn, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(72.dp))
+                }
             }
         }
     }
 
-    // RECIPE DETAIL MODAL
-    if (selectedRecipeDetail != null) {
-        val eval = selectedRecipeDetail!!
-        val rec = eval.recipe
+    // CONFIRM DELETE DIARY ITEM DIALOG
+    itemPendingDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = { itemPendingDelete = null },
+            title = { Text(if (isHindi) "आइटम हटाएं?" else "Remove Diary Item?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    if (isHindi) "क्या आप \"${item.foodName}\" को अपनी डायरी से हटाना चाहते हैं?"
+                    else "Remove \"${item.foodName}\" from your diary? Confirmed totals will recalculate immediately."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteMealLog(item.id)
+                        itemPendingDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text(strings.delete)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { itemPendingDelete = null }) {
+                    Text(strings.cancel)
+                }
+            }
+        )
+    }
 
+    // RECIPE DETAIL MODAL (Browsing/Viewing NEVER logs silently; "Add to Meal" prefills canonical editor!)
+    selectedRecipeDetail?.let { eval ->
+        val rec = eval.recipe
         AlertDialog(
             onDismissRequest = { viewModel.selectedRecipeForDetail.value = null },
             title = {
                 Column {
                     Text(text = rec.name, fontWeight = FontWeight.Bold)
                     val modalReg = AppLocalizer.localizeRegion(rec.regionalCuisine, strings.language)
-                    val modalMt = when (rec.mealType) {
-                        "Breakfast" -> strings.breakfast
-                        "Lunch" -> strings.lunch
-                        "Dinner" -> strings.dinner
-                        "Snack" -> strings.snack
-                        else -> rec.mealType
+                    val modalMt = when (MealCategory.normalize(rec.mealType)) {
+                        MealCategory.BREAKFAST -> strings.breakfast
+                        MealCategory.LUNCH -> strings.lunch
+                        MealCategory.DINNER -> strings.dinner
+                        MealCategory.SNACKS -> strings.snack
                     }
-                    Text(
-                        text = "$modalReg • $modalMt",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Text("$modalReg • $modalMt", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
             },
             text = {
                 Column(
                     modifier = Modifier
                         .verticalScroll(rememberScrollState())
-                        .padding(vertical = 4.dp)
+                        .padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Timing & Cookware
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("${strings.prepTimeLabel}: ${rec.prepTimeMinutes}m | ${strings.cookTimeLabel}: ${rec.cookTimeMinutes}m", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                         Text("${strings.spiceLevel}: ${AppLocalizer.localizeSpice(rec.spiceLevel, strings.language)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                     }
-                    val detailCookware = rec.cookware.split(",").map { AppLocalizer.localizeCookware(it.trim(), strings.language) }.joinToString(", ")
-                    Text("${strings.cookwareLabel}: $detailCookware", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text("${strings.portion} & ${strings.mindfulNutrition}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-                    Text("${strings.portion}: ${rec.servingSize}", style = MaterialTheme.typography.bodySmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                        MacroPill(label = strings.calories, value = if (rec.caloriesPerServing != null) "${rec.caloriesPerServing.toInt()} kcal" else strings.unknown, color = MaterialTheme.colorScheme.primary)
-                        MacroPill(label = strings.protein, value = if (rec.proteinPerServing != null) "${rec.proteinPerServing}g" else strings.unknown, color = MaterialTheme.colorScheme.primary)
-                        MacroPill(label = strings.carbs, value = if (rec.carbsPerServing != null) "${rec.carbsPerServing}g" else strings.unknown, color = MindfulTurmeric)
-                        MacroPill(label = strings.fat, value = if (rec.fatPerServing != null) "${rec.fatPerServing}g" else strings.unknown, color = MindfulTerracotta)
+                    if (rec.cookware.isNotBlank()) {
+                        val detailCookware = rec.cookware.split(",").map { AppLocalizer.localizeCookware(it.trim(), strings.language) }.joinToString(", ")
+                        Text("${strings.cookwareLabel}: $detailCookware", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text("${strings.ingredientsLabel}:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-                    rec.ingredients.split("|").forEach { ing ->
-                        Text("• $ing", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp))
+                    Text(
+                        text = if (isHindi) "प्रति सर्विंग पोषण (${rec.servingSize}):" else "Nutrition per serving (${rec.servingSize}):",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        MacroPill(label = strings.calories, value = rec.caloriesPerServing?.let { "${it.toInt()} kcal" } ?: strings.unknown, color = MaterialTheme.colorScheme.primary)
+                        MacroPill(label = strings.protein, value = rec.proteinPerServing?.let { "${it}g" } ?: strings.unknown, color = MaterialTheme.colorScheme.primary)
+                        MacroPill(label = strings.carbs, value = rec.carbsPerServing?.let { "${it}g" } ?: strings.unknown, color = MindfulTurmeric)
+                        MacroPill(label = strings.fat, value = rec.fatPerServing?.let { "${it}g" } ?: strings.unknown, color = MindfulTerracotta)
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text("${strings.instructionsLabel}:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-                    rec.instructions.split("|").forEach { step ->
-                        Text(step, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp))
-                    }
-
-                    if (eval.missingPantryIngredients.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(8.dp))
+                    // Pantry Ingredient Status Breakdown
+                    if (eval.isPantryReady) {
+                        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                            Text(
+                                text = if (isHindi) "रसोई तैयार: सभी आवश्यक सामग्री पुष्टि की गई है।" else "Pantry Ready: all required ingredients are confirmed in your pantry.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                    } else if (!eval.hasConfirmedPantry) {
                         Text(
-                            text = if (strings.language == AppLanguage.HINDI)
-                                "रसोई में अनुपलब्ध: ${eval.missingPantryIngredients.joinToString(", ")}"
-                            else
-                                "Unconfirmed in pantry: ${eval.missingPantryIngredients.joinToString(", ")}",
+                            text = if (isHindi) "रसोई स्थिति: प्रोफ़ाइल में रसोई सामग्री की पुष्टि नहीं की गई है।" else "Pantry status: unknown (no confirmed pantry items in Profile).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else if (eval.missingPantryIngredients.isNotEmpty()) {
+                        Text(
+                            text = if (isHindi) "रसोई में अपुष्ट सामग्री: ${eval.missingPantryIngredients.joinToString(", ")}"
+                            else "Not confirmed in pantry: ${eval.missingPantryIngredients.joinToString(", ")}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Text("${strings.ingredientsLabel}:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    rec.ingredients.split("|").filter { it.isNotBlank() }.forEach { ing ->
+                        Text("• $ing", style = MaterialTheme.typography.bodySmall)
+                    }
 
-                    // Omni Voice Chef Interactive Voice Chat Card (Active inside Recipe Details)
+                    Text("${strings.instructionsLabel}:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    rec.instructions.split("|").filter { it.isNotBlank() }.forEach { step ->
+                        Text(step, style = MaterialTheme.typography.bodySmall)
+                    }
+
+                    // Mindful Voice AI entry card
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
@@ -610,33 +889,14 @@ fun MealsScreen(viewModel: MainViewModel) {
                                         .background(MaterialTheme.colorScheme.primary),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Mic,
-                                        contentDescription = strings.omniVoiceAskChefBtn,
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Icon(Icons.Filled.Mic, contentDescription = strings.omniVoiceAskChefBtn, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
                                 }
                                 Column {
-                                    Text(
-                                        text = strings.omniVoiceAskChefBtn,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                    Text(
-                                        text = strings.omniVoiceSubtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                                    )
+                                    Text(strings.omniVoiceAskChefBtn, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Text(strings.omniVoiceSubtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
                                 }
                             }
-                            Icon(
-                                imageVector = Icons.Filled.GraphicEq,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -644,25 +904,29 @@ fun MealsScreen(viewModel: MainViewModel) {
             confirmButton = {
                 Button(
                     onClick = {
-                        // Quick log this recipe as a meal
-                        viewModel.logMealItem(
-                            food = null,
-                            customName = rec.name,
-                            portionQuantity = 1f,
-                            portionUnit = "Serving",
-                            mealType = rec.mealType,
-                            customCalories = rec.caloriesPerServing,
-                            customProtein = rec.proteinPerServing,
-                            customCarbs = rec.carbsPerServing,
-                            customFat = rec.fatPerServing,
-                            customFiber = rec.fiberPerServing
-                        ) {
-                            viewModel.selectedRecipeForDetail.value = null
-                        }
+                        // Prefill canonical meal editor for explicit user confirmation — NEVER logs silently!
+                        viewModel.selectedRecipeForDetail.value = null
+                        viewModel.openCanonicalMealEditor(
+                            category = MealCategory.normalize(rec.mealType),
+                            dateString = currentDate,
+                            prefill = MainViewModel.MealEditorPrefill(
+                                food = null,
+                                customName = rec.name,
+                                portionQuantity = 1f,
+                                portionUnit = "Serving",
+                                calories = rec.caloriesPerServing,
+                                protein = rec.proteinPerServing,
+                                carbs = rec.carbsPerServing,
+                                fat = rec.fatPerServing,
+                                fiber = rec.fiberPerServing,
+                                nutritionSource = "Recipe Library",
+                                servingBasis = "per serving"
+                            )
+                        )
                     },
                     modifier = Modifier.testTag("btn_log_recipe_as_meal")
                 ) {
-                    Text("+ ${strings.quickLogMeal}")
+                    Text(if (isHindi) "भोजन में जोड़ें" else "Add to Meal")
                 }
             },
             dismissButton = {
@@ -673,56 +937,57 @@ fun MealsScreen(viewModel: MainViewModel) {
         )
     }
 
-    // FOOD FIT ASSESSMENT DIALOG
-    if (selectedFoodFit != null) {
-        val (food, assessment) = selectedFoodFit!!
-
+    // FOOD FIT ASSESSMENT DIALOG (3-state fail-closed verdict + prefill to canonical editor)
+    selectedFoodFit?.let { (food, assessment) ->
         AlertDialog(
             onDismissRequest = { viewModel.selectedFoodForFitAssessment.value = null },
             title = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(text = food.name, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    FoodFitBadge(verdict = assessment.verdict)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(text = food.name, fontWeight = FontWeight.Bold)
+                    FoodFitBadge(
+                        verdict = assessment.verdict,
+                        statusLabelOverride = com.example.domain.FoodFitEngine.verdictStatusLabel(assessment.verdict, isHindi)
+                    )
                 }
             },
             text = {
                 Column(
                     modifier = Modifier
                         .verticalScroll(rememberScrollState())
-                        .padding(vertical = 4.dp)
+                        .padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = assessment.summary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Text(assessment.summary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    if (assessment.matchedRestrictions.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = (if (isHindi) "संबंधित प्रतिबंध: " else "Matched restrictions: ") + assessment.matchedRestrictions.joinToString(", "),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                    }
 
-                    Text(if (strings.language == AppLanguage.HINDI) "जांच विवरण:" else "Assessment Points:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Text(if (isHindi) "जांच विवरण:" else "Assessment Points:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                     assessment.bulletPoints.forEach { pt ->
-                        Text("• $pt", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp))
+                        Text("• $pt", style = MaterialTheme.typography.bodySmall)
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Nutrition Info
-                    Text(if (strings.language == AppLanguage.HINDI) "प्रति 100 ग्राम पोषण (ICMR / IFCT):" else "Nutritional Profile per 100g (IFCT / ICMR):", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                        MacroPill(label = strings.calories, value = if (food.caloriesPer100g != null) "${food.caloriesPer100g.toInt()} kcal" else strings.unknown, color = MaterialTheme.colorScheme.primary)
-                        MacroPill(label = strings.protein, value = if (food.proteinPer100g != null) "${food.proteinPer100g}g" else strings.unknown, color = MaterialTheme.colorScheme.primary)
-                        MacroPill(label = strings.carbs, value = if (food.carbsPer100g != null) "${food.carbsPer100g}g" else strings.unknown, color = MindfulTurmeric)
-                        MacroPill(label = strings.fat, value = if (food.fatPer100g != null) "${food.fatPer100g}g" else strings.unknown, color = MindfulTerracotta)
+                    Text(if (isHindi) "प्रति 100 ग्राम पोषण (ICMR / IFCT):" else "Nutritional Profile per 100g (IFCT / ICMR):", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        MacroPill(label = strings.calories, value = food.caloriesPer100g?.let { "${it.toInt()} kcal" } ?: strings.unknown, color = MaterialTheme.colorScheme.primary)
+                        MacroPill(label = strings.protein, value = food.proteinPer100g?.let { "${it}g" } ?: strings.unknown, color = MaterialTheme.colorScheme.primary)
+                        MacroPill(label = strings.carbs, value = food.carbsPer100g?.let { "${it}g" } ?: strings.unknown, color = MindfulTurmeric)
+                        MacroPill(label = strings.fat, value = food.fatPer100g?.let { "${it}g" } ?: strings.unknown, color = MindfulTerracotta)
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Disclaimer
                     Text(
                         text = assessment.disclaimer,
                         style = MaterialTheme.typography.labelSmall,
@@ -733,12 +998,23 @@ fun MealsScreen(viewModel: MainViewModel) {
             confirmButton = {
                 Button(
                     onClick = {
-                        // Open log dialog for this food
                         viewModel.selectedFoodForFitAssessment.value = null
-                        viewModel.showQuickLogDialog.value = true
-                    }
+                        viewModel.openCanonicalMealEditor(
+                            category = MealCategory.LUNCH,
+                            dateString = currentDate,
+                            prefill = MainViewModel.MealEditorPrefill(
+                                food = food,
+                                customName = food.name,
+                                portionQuantity = 1f,
+                                portionUnit = food.defaultUnit.ifBlank { "Katori" },
+                                nutritionSource = food.dataSource,
+                                servingBasis = "per 100g scaled"
+                            )
+                        )
+                    },
+                    modifier = Modifier.testTag("btn_log_checked_food")
                 ) {
-                    Text(strings.quickLogMeal)
+                    Text(if (isHindi) "भोजन में जोड़ें" else "Add to Meal")
                 }
             },
             dismissButton = {

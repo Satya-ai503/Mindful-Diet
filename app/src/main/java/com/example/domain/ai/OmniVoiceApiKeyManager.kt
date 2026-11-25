@@ -101,14 +101,18 @@ object OmniVoiceApiKeyManager {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit { putString(KEY_OMNI_VOICE_API_KEY, trimmed) }
         inMemoryOverrideKey = trimmed.takeIf { it.isNotBlank() }
-        Log.i(TAG, "Omni Voice API key saved successfully.")
+        if (BuildConfig.DEBUG) {
+            Log.i(TAG, "Omni Voice API key saved successfully.")
+        }
     }
 
     fun clearApiKey(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit { remove(KEY_OMNI_VOICE_API_KEY) }
         inMemoryOverrideKey = null
-        Log.i(TAG, "Omni Voice API key cleared.")
+        if (BuildConfig.DEBUG) {
+            Log.i(TAG, "Omni Voice API key cleared.")
+        }
     }
 
     fun isUserCustomKeySet(context: Context): Boolean {

@@ -1,6 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,18 +116,18 @@ fun MindfulBottomNav(
                 modifier = Modifier.testTag("nav_meals")
             )
 
-            // Tab 3: AI Studio
+            // Tab 3: Nutri Guide
             NavigationBarItem(
                 selected = currentDestination == AppDestination.AI_STUDIO,
                 onClick = { onNavigate(AppDestination.AI_STUDIO) },
                 icon = {
                     Icon(
                         imageVector = Icons.Filled.AutoAwesome,
-                        contentDescription = strings.navAiStudio,
+                        contentDescription = strings.navNutriGuide,
                         tint = if (currentDestination == AppDestination.AI_STUDIO) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
-                label = { Text(strings.navAiStudio) },
+                label = { Text(strings.navNutriGuide, maxLines = 1, fontSize = 11.sp) },
                 colors = NavigationBarItemDefaults.colors(
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                     selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -199,10 +201,11 @@ fun MindfulBottomNav(
 @Composable
 fun FoodFitBadge(
     verdict: FitVerdict,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    statusLabelOverride: String? = null
 ) {
     val strings = LocalAppStrings.current
-    val (bgColor, textColor, icon, label) = when (verdict) {
+    val (bgColor, textColor, icon, defaultLabel) = when (verdict) {
         FitVerdict.GOOD_FIT -> Quadruple(
             FitGoodContainer,
             FitGoodGreen,
@@ -222,6 +225,7 @@ fun FoodFitBadge(
             strings.checkFirstBadge
         )
     }
+    val label = statusLabelOverride?.takeIf { it.isNotBlank() } ?: defaultLabel
 
     Surface(
         color = bgColor,
@@ -343,6 +347,118 @@ fun SimpleDailyBarChart(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                }
+            }
+        }
+    }
+}
+
+data class InteractiveBarPoint(
+    val dateString: String,
+    val label: String,
+    val value: Float?,
+    val hasRecord: Boolean,
+    val isPartial: Boolean = false
+)
+
+@Composable
+fun InteractiveSevenDayBarChart(
+    points: List<InteractiveBarPoint>,
+    selectedDate: String,
+    target: Float?,
+    barColor: Color,
+    onSelectDate: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalAppStrings.current
+    if (points.isEmpty()) {
+        Box(
+            modifier = modifier,
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                if (strings.language == AppLanguage.HINDI) "अभी कोई रुझान रिकॉर्ड उपलब्ध नहीं है।" else "No trend records available yet.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        return
+    }
+
+    val maxRecorded = points.mapNotNull { it.value }.maxOrNull() ?: 0f
+    val maxVal = (maxRecorded.coerceAtLeast(target ?: 0f) * 1.15f).coerceAtLeast(100f)
+
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            points.forEach { pt ->
+                val isSelected = pt.dateString == selectedDate
+                val numeric = pt.value ?: 0f
+                val ratio = if (!pt.hasRecord) 0.04f else (numeric / maxVal).coerceIn(0.08f, 1f)
+                val valueLabel = when {
+                    !pt.hasRecord -> "—"
+                    pt.value == null -> "?"
+                    else -> "${pt.value.toInt()}${if (pt.isPartial) "*" else ""}"
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isSelected) barColor.copy(alpha = 0.14f) else Color.Transparent,
+                    border = if (isSelected) BorderStroke(1.5.dp, barColor) else null,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { onSelectDate(pt.dateString) }
+                        .testTag("chart_bar_${pt.dateString}")
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(horizontal = 2.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = valueLabel,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) barColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.62f)
+                                .weight(1f),
+                            contentAlignment = Alignment.BottomCenter
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight(ratio)
+                                    .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
+                                    .background(
+                                        when {
+                                            !pt.hasRecord -> barColor.copy(alpha = 0.16f)
+                                            isSelected -> barColor
+                                            else -> barColor.copy(alpha = 0.72f)
+                                        }
+                                    )
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = pt.label,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (isSelected) barColor else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

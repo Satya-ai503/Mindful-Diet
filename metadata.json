@@ -1,5 +1,5 @@
 {
-  "name": "Mindful Diet",
+  "name": "NutriBites",
   "description": "India-first wellness and nutrition app for personalized Indian meals, deterministic dietary validation, and mindful habits.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

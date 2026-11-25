@@ -1,7 +1,7 @@
 package com.example.domain.ai
 
 /**
- * Centralized configuration service for Google Gemini models used in Mindful Diet.
+ * Centralized configuration service for Google Gemini models used in NutriBites.
  * Ensures consistent model selection, fallback routing, and inference parameters.
  */
 object GeminiConfigService {

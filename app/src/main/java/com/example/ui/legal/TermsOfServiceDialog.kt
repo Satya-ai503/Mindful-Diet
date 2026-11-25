@@ -143,9 +143,9 @@ fun TermsOfServiceDialog(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = if (isHindi)
-                                        "माइंडफुल डाइट केवल शैक्षिक, आहार योजना और कल्याण संदर्भ उद्देश्यों के लिए है। यह चिकित्सा निदान, उपचार या पंजीकृत चिकित्सक/आहार विशेषज्ञ के परामर्श का विकल्प नहीं है।"
+                                        "न्यूट्रीबाइट्स केवल शैक्षिक, आहार योजना और कल्याण संदर्भ उद्देश्यों के लिए है। यह चिकित्सा निदान, उपचार या पंजीकृत चिकित्सक/आहार विशेषज्ञ के परामर्श का विकल्प नहीं है।"
                                     else
-                                        "Mindful Diet is strictly an educational wellness and culinary reference tool grounded in ICMR-NIN nutritional standards. It does NOT provide medical advice, diagnosis, or clinical treatment.",
+                                        "NutriBites is strictly an educational wellness and culinary reference tool grounded in ICMR-NIN nutritional standards. It does NOT provide medical advice, diagnosis, or clinical treatment.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer
                                 )
@@ -158,9 +158,9 @@ fun TermsOfServiceDialog(
                         number = "1",
                         title = if (isHindi) "शर्तों की स्वीकृति" else "1. Acceptance of Terms",
                         content = if (isHindi)
-                            "माइंडफुल डाइट ऐप का उपयोग करके, आप इन नियमों और शर्तों से बंधे होने के लिए सहमत होते हैं। यदि आप इन शर्तों से असहमत हैं, तो कृपया ऐप का उपयोग बंद कर दें।"
+                            "न्यूट्रीबाइट्स ऐप का उपयोग करके, आप इन नियमों और शर्तों से बंधे होने के लिए सहमत होते हैं। यदि आप इन शर्तों से असहमत हैं, तो कृपया ऐप का उपयोग बंद कर दें।"
                         else
-                            "By accessing or using Mindful Diet, you agree to be legally bound by these Terms of Service. If you do not agree with any provision, please discontinue using the service."
+                            "By accessing or using NutriBites, you agree to be legally bound by these Terms of Service. If you do not agree with any provision, please discontinue using the service."
                     )
 
                     // Section 2
@@ -190,9 +190,9 @@ fun TermsOfServiceDialog(
                         number = "4",
                         title = if (isHindi) "बौद्धिक संपदा एवं सामग्री" else "4. Intellectual Property & Reference Data",
                         content = if (isHindi)
-                            "ऐप में शामिल भारतीय खाद्य संरचना डेटा (IFCT), आईसीएमआर पोषण संदर्भ, रेसिपी लाइब्रेरी और एआई एल्गोरिदम माइंडफुल डाइट और उसके लाइसेंसदाताओं की बौद्धिक संपदा हैं।"
+                            "ऐप में शामिल भारतीय खाद्य संरचना डेटा (IFCT), आईसीएमआर पोषण संदर्भ, रेसिपी लाइब्रेरी और एआई एल्गोरिदम न्यूट्रीबाइट्स और उसके लाइसेंसदाताओं की बौद्धिक संपदा हैं।"
                         else
-                            "All Indian Food Composition reference matrices, ICMR-NIN nutrition algorithms, application software, and trademarks remain the exclusive intellectual property of Mindful Diet and its licensors."
+                            "All Indian Food Composition reference matrices, ICMR-NIN nutrition algorithms, application software, and trademarks remain the exclusive intellectual property of NutriBites and its licensors."
                     )
 
                     // Section 5
@@ -200,9 +200,9 @@ fun TermsOfServiceDialog(
                         number = "5",
                         title = if (isHindi) "उपयोगकर्ता प्रतिक्रिया और सुझाव" else "5. User Feedbacks & Submissions",
                         content = if (isHindi)
-                            "जब आप फीडबैक, रेसिपी विचार या समीक्षाएं सबमिट करते हैं, तो आप माइंडफुल डाइट को ऐप की गुणवत्ता, सटीकता और सुविधाओं में सुधार के लिए उन सुझावों का उपयोग करने का एक गैर-अनन्य, रॉयल्टी-मुक्त अधिकार देते हैं।"
+                            "जब आप फीडबैक, रेसिपी विचार या समीक्षाएं सबमिट करते हैं, तो आप न्यूट्रीबाइट्स को ऐप की गुणवत्ता, सटीकता और सुविधाओं में सुधार के लिए उन सुझावों का उपयोग करने का एक गैर-अनन्य, रॉयल्टी-मुक्त अधिकार देते हैं।"
                         else
-                            "By submitting suggestions, feature ideas, or reviews through the Feedback section, you grant Mindful Diet a perpetual, royalty-free license to use your input to improve app features, nutritional accuracy, and culinary recipes."
+                            "By submitting suggestions, feature ideas, or reviews through the Feedback section, you grant NutriBites a perpetual, royalty-free license to use your input to improve app features, nutritional accuracy, and culinary recipes."
                     )
 
                     // Section 6
@@ -210,9 +210,9 @@ fun TermsOfServiceDialog(
                         number = "6",
                         title = if (isHindi) "दायित्व की सीमा और क्षेत्राधिकार" else "6. Limitation of Liability & Jurisdiction",
                         content = if (isHindi)
-                            "माइंडफुल डाइट को 'जैसा है' (As-is) आधार पर प्रदान किया जाता है। कानून द्वारा अनुमत अधिकतम सीमा तक, हम किसी भी अप्रत्यक्ष, आकस्मिक या परिणामी नुकसान के लिए उत्तरदायी नहीं होंगे। किसी भी विवाद का क्षेत्राधिकार नई दिल्ली, भारत की अदालतों के अधीन होगा।"
+                            "न्यूट्रीबाइट्स को 'जैसा है' (As-is) आधार पर प्रदान किया जाता है। कानून द्वारा अनुमत अधिकतम सीमा तक, हम किसी भी अप्रत्यक्ष, आकस्मिक या परिणामी नुकसान के लिए उत्तरदायी नहीं होंगे। किसी भी विवाद का क्षेत्राधिकार नई दिल्ली, भारत की अदालतों के अधीन होगा।"
                         else
-                            "To the fullest extent permitted by applicable law, Mindful Diet disclaims liability for any indirect, incidental, or consequential damages arising from app usage. These terms shall be governed by the laws of India, under the exclusive jurisdiction of the courts in New Delhi."
+                            "To the fullest extent permitted by applicable law, NutriBites disclaims liability for any indirect, incidental, or consequential damages arising from app usage. These terms shall be governed by the laws of India, under the exclusive jurisdiction of the courts in New Delhi."
                     )
                 }
 

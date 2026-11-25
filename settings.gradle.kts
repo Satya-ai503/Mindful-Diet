@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Mindful Diet"
+rootProject.name = "NutriBites"
 
 include(":app")

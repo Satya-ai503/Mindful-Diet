@@ -55,7 +55,15 @@ class MainActivity : ComponentActivity() {
             val showQuickLog by viewModel.showQuickLogDialog.collectAsStateWithLifecycle()
             val omniVoiceState by viewModel.omniVoiceState.collectAsStateWithLifecycle()
 
-            val isDark by viewModel.isDarkMode.collectAsStateWithLifecycle()
+            val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+            val isDarkPref by viewModel.isDarkMode.collectAsStateWithLifecycle()
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val isDark = when (themeMode) {
+                "dark" -> true
+                "light" -> false
+                "system" -> systemDark
+                else -> isDarkPref
+            }
             val isHighContrast by viewModel.isHighContrast.collectAsStateWithLifecycle()
             val currentLanguage by viewModel.currentLanguage.collectAsStateWithLifecycle()
             val appStrings = if (currentLanguage == AppLanguage.HINDI) HindiStrings else EnglishStrings
@@ -118,8 +126,7 @@ class MainActivity : ComponentActivity() {
                                         currentDestination = destination,
                                         onNavigate = { viewModel.navigateTo(it) },
                                         onQuickLogClick = {
-                                            viewModel.quickLogPreselectedMealType.value = "Lunch"
-                                            viewModel.showQuickLogDialog.value = true
+                                            viewModel.openCanonicalMealEditor(com.example.domain.MealCategory.LUNCH)
                                         }
                                     )
                                 },

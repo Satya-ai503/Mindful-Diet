@@ -135,7 +135,7 @@ class OmniVoiceRobolectricTest {
         assertNotNull(initialState.activeRecipe)
         assertEquals(1, initialState.messages.size)
 
-        // Simulate speaking a question to Mindful Diet via Omni Voice
+        // Simulate speaking a question to NutriBites via Omni Voice
         viewModel.sendOmniVoiceRecipeQuery("How do I cook this recipe step by step?", autoSpeak = true)
         Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
 

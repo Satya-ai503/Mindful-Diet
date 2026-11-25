@@ -37,9 +37,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
@@ -61,7 +58,7 @@ data class AiChatUiState(
     val messages: List<ChatMessage> = listOf(
         ChatMessage(
             isFromUser = false,
-            text = "Namaste! I am your Mindful Diet Chef & Ayurvedic Guide. Ask me about recipe adjustments, Ayurvedic properties, or smart ingredient substitutions."
+            text = "Namaste! I am your NutriBites Chef & Ayurvedic Guide. Ask me about recipe adjustments, Ayurvedic properties, or smart ingredient substitutions."
         )
     ),
     val isLoading: Boolean = false,
@@ -128,10 +125,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _currentUserProfile = MutableStateFlow<UserProfileEntity?>(null)
     val currentUserProfile: StateFlow<UserProfileEntity?> = _currentUserProfile.asStateFlow()
 
-    private val _currentDate = MutableStateFlow(getTodayDateString())
+    private val _currentDate = MutableStateFlow(com.example.domain.LocalDateUtils.todayLocalDate())
     val currentDate: StateFlow<String> = _currentDate.asStateFlow()
 
-    // Logs for today
+    // Canonical single-container meals for selected local date (shared across Home, Meals, Progress, Guide)
+    private val _canonicalDayContainers = MutableStateFlow<List<com.example.domain.CanonicalMealContainer>>(
+        com.example.domain.MealCategory.ALL_IN_ORDER.map { cat ->
+            com.example.domain.CanonicalMealContainer(null, cat, _currentDate.value, emptyList())
+        }
+    )
+    val canonicalDayContainers: StateFlow<List<com.example.domain.CanonicalMealContainer>> = _canonicalDayContainers.asStateFlow()
+
+    private val _targetHistory = MutableStateFlow<List<com.example.data.local.entity.TargetHistoryEntity>>(emptyList())
+    val targetHistory: StateFlow<List<com.example.data.local.entity.TargetHistoryEntity>> = _targetHistory.asStateFlow()
+
+    private val _dailyCanonicalSummary = MutableStateFlow(
+        com.example.domain.CanonicalNutritionAggregator.summarizeDay(_currentDate.value, _canonicalDayContainers.value, null)
+    )
+    val dailyCanonicalSummary: StateFlow<com.example.domain.CanonicalDailySummary> = _dailyCanonicalSummary.asStateFlow()
+
+    private val _eatingInsightsReport = MutableStateFlow(
+        com.example.domain.EatingInsightsEngine.evaluate(_currentDate.value, _canonicalDayContainers.value, null, null, 0)
+    )
+    val eatingInsightsReport: StateFlow<com.example.domain.EatingInsightsReport> = _eatingInsightsReport.asStateFlow()
+
+    private val _sevenDaySummary = MutableStateFlow<com.example.domain.SevenDayTrendSummary?>(null)
+    val sevenDaySummary: StateFlow<com.example.domain.SevenDayTrendSummary?> = _sevenDaySummary.asStateFlow()
+
+    private val _mealAnalysisRange = MutableStateFlow(com.example.domain.MealAnalysisRange.LAST_7_DAYS)
+    val mealAnalysisRange: StateFlow<com.example.domain.MealAnalysisRange> = _mealAnalysisRange.asStateFlow()
+
+    private val _mealAnalysisReport = MutableStateFlow<com.example.domain.MealAnalysisReport?>(null)
+    val mealAnalysisReport: StateFlow<com.example.domain.MealAnalysisReport?> = _mealAnalysisReport.asStateFlow()
+
+    private val _dataRevision = MutableStateFlow(0L)
+    val dataRevision: StateFlow<Long> = _dataRevision.asStateFlow()
+
+    private val _isRefreshStale = MutableStateFlow(false)
+    val isRefreshStale: StateFlow<Boolean> = _isRefreshStale.asStateFlow()
+
+    private val _isWaterWriteInFlight = MutableStateFlow(false)
+    val isWaterWriteInFlight: StateFlow<Boolean> = _isWaterWriteInFlight.asStateFlow()
+
+    private val _isMealWriteInFlight = MutableStateFlow(false)
+    val isMealWriteInFlight: StateFlow<Boolean> = _isMealWriteInFlight.asStateFlow()
+
+    // Logs for selected local date (derived from canonical containers)
     private val _todayMealLogs = MutableStateFlow<List<MealLogEntity>>(emptyList())
     val todayMealLogs: StateFlow<List<MealLogEntity>> = _todayMealLogs.asStateFlow()
 
@@ -144,7 +183,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _recentMeals = MutableStateFlow<List<MealLogEntity>>(emptyList())
     val recentMeals: StateFlow<List<MealLogEntity>> = _recentMeals.asStateFlow()
 
-    // Water & Activity for today
+    // Water & Activity for selected local date
     private val _todayWaterLogs = MutableStateFlow<List<WaterLogEntity>>(emptyList())
     val todayWaterLogs: StateFlow<List<WaterLogEntity>> = _todayWaterLogs.asStateFlow()
 
@@ -155,13 +194,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
-    // Weekly Trends
+    // Weekly Trends (legacy compatibility + 7-day trend points)
     private val _weeklyTrends = MutableStateFlow<List<DayTrend>>(emptyList())
     val weeklyTrends: StateFlow<List<DayTrend>> = _weeklyTrends.asStateFlow()
 
-    // Quick Log State
+    // Centralized Canonical Meal Editor Dialog State & Prefill
+    data class MealEditorPrefill(
+        val food: FoodEntity? = null,
+        val customName: String = "",
+        val portionQuantity: Float = 1f,
+        val portionUnit: String = "Katori",
+        val calories: Float? = null,
+        val protein: Float? = null,
+        val carbs: Float? = null,
+        val fat: Float? = null,
+        val fiber: Float? = null,
+        val nutritionSource: String = "ICMR/IFCT",
+        val servingBasis: String = "per serving",
+        val editingItem: MealLogEntity? = null
+    )
+
     val showQuickLogDialog = MutableStateFlow(false)
-    val quickLogPreselectedMealType = MutableStateFlow("Lunch")
+    val quickLogPreselectedMealType = MutableStateFlow(com.example.domain.MealCategory.LUNCH.storageName)
+    val quickLogTargetDate = MutableStateFlow(_currentDate.value)
+    val mealEditorPrefill = MutableStateFlow<MealEditorPrefill?>(null)
+
+    // Cross-screen tab persistence
+    val mealsSelectedTab = MutableStateFlow(0)     // 0 = My Diary (default), 1 = Find Recipes, 2 = Check Food
+    val guideSelectedTab = MutableStateFlow(0)     // 0 = Ask Mindful, 1 = Create Recipes, 2 = Understand My Meals
+    val progressSelectedTab = MutableStateFlow(0)  // 0 = Calories (default), 1 = Water, 2 = Steps
+    val guideDiaryContextEnabled = MutableStateFlow(false) // OFF by default per Nutri Guide FRD
+    val guideTrendContextNote = MutableStateFlow<String?>(null)
 
     // Recipe & Food-Fit Selection State
     val selectedRecipeForDetail = MutableStateFlow<RecipeEvaluation?>(null)
@@ -169,6 +232,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Language & Theme Management
     private val prefs = getApplication<Application>().getSharedPreferences("mindful_diet_prefs", android.content.Context.MODE_PRIVATE)
+
+    private val _themeMode = MutableStateFlow(
+        prefs.getString(KEY_THEME_MODE, null)
+            ?: if (prefs.getBoolean(KEY_DARK_MODE, false)) "dark" else "light"
+    )
+    val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
     private val _isDarkMode = MutableStateFlow(prefs.getBoolean(KEY_DARK_MODE, false))
     val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
@@ -189,17 +258,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _currentLanguage = MutableStateFlow(initialLanguage)
     val currentLanguage: StateFlow<AppLanguage> = _currentLanguage.asStateFlow()
 
-    fun setDarkMode(enabled: Boolean) {
+    fun setThemeMode(mode: String) {
+        val normalized = when (mode.lowercase(Locale.ROOT)) {
+            "dark" -> "dark"
+            "light" -> "light"
+            else -> "system"
+        }
+        val darkFlag = normalized == "dark"
+        _themeMode.value = normalized
         val current = _currentUserProfile.value
         if (current != null) {
-            updateProfile(current.copy(darkModeTheme = enabled))
+            updateProfile(current.copy(themeMode = normalized, darkModeTheme = darkFlag))
         } else {
-            _isDarkMode.value = enabled
+            _isDarkMode.value = darkFlag
             prefs.edit {
-                putBoolean(KEY_DARK_MODE, enabled)
+                putString(KEY_THEME_MODE, normalized)
+                putBoolean(KEY_DARK_MODE, darkFlag)
                 putBoolean(KEY_PENDING_THEME_SYNC, true)
             }
         }
+    }
+
+    fun setDarkMode(enabled: Boolean) {
+        setThemeMode(if (enabled) "dark" else "light")
     }
 
     fun setHighContrast(enabled: Boolean) {
@@ -221,17 +302,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return if (pendingThemeSync) {
             val localDark = prefs.getBoolean(KEY_DARK_MODE, profile.darkModeTheme)
             val localHC = prefs.getBoolean(KEY_HIGH_CONTRAST, profile.highContrastTheme)
+            val localMode = prefs.getString(KEY_THEME_MODE, null) ?: if (localDark) "dark" else "light"
+            _themeMode.value = localMode
             _isDarkMode.value = localDark
             _isHighContrast.value = localHC
-            profile.copy(darkModeTheme = localDark, highContrastTheme = localHC)
+            profile.copy(darkModeTheme = localDark, highContrastTheme = localHC, themeMode = localMode)
         } else {
+            val resolvedMode = when (profile.themeMode.lowercase(Locale.ROOT)) {
+                "dark" -> "dark"
+                "light" -> "light"
+                "system" -> if (profile.darkModeTheme) "dark" else "system"
+                else -> if (profile.darkModeTheme) "dark" else "light"
+            }
+            _themeMode.value = resolvedMode
             _isDarkMode.value = profile.darkModeTheme
             _isHighContrast.value = profile.highContrastTheme
             prefs.edit {
+                putString(KEY_THEME_MODE, resolvedMode)
                 putBoolean(KEY_DARK_MODE, profile.darkModeTheme)
                 putBoolean(KEY_HIGH_CONTRAST, profile.highContrastTheme)
             }
-            profile
+            profile.copy(themeMode = resolvedMode)
         }
     }
 
@@ -241,9 +332,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // If chat has the default greeting, update to match language
         if (_chatUiState.value.messages.size == 1 && !_chatUiState.value.messages[0].isFromUser) {
             val greeting = if (lang == AppLanguage.HINDI) {
-                "नमस्ते! मैं आपका माइंडफुल डाइट शेफ और आयुर्वेदिक मार्गदर्शक हूँ। मुझसे किसी भी रेसिपी, आयुर्वेदिक गुण या सामग्री के स्वस्थ विकल्पों के बारे में पूछें।"
+                "नमस्ते! मैं आपका न्यूट्रीबाइट्स शेफ और आयुर्वेदिक मार्गदर्शक हूँ। मुझसे किसी भी रेसिपी, आयुर्वेदिक गुण या सामग्री के स्वस्थ विकल्पों के बारे में पूछें।"
             } else {
-                "Namaste! I am your Mindful Diet Chef & Ayurvedic Guide. Ask me about recipe adjustments, Ayurvedic properties, or smart ingredient substitutions."
+                "Namaste! I am your NutriBites Chef & Ayurvedic Guide. Ask me about recipe adjustments, Ayurvedic properties, or smart ingredient substitutions."
             }
             _chatUiState.value = _chatUiState.value.copy(
                 messages = listOf(ChatMessage(isFromUser = false, text = greeting))
@@ -324,6 +415,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var localProfileWriteJob: Job? = null
     private var lastCloudSyncMs: Long = 0L
 
+    fun selectDate(dateString: String) {
+        if (!com.example.domain.LocalDateUtils.isValidIsoDate(dateString)) return
+        _currentDate.value = dateString
+        quickLogTargetDate.value = dateString
+        refreshTodayData(forceCloudSync = false)
+    }
+
+    fun shiftSelectedDate(deltaDays: Int) {
+        val next = com.example.domain.LocalDateUtils.shiftLocalDate(_currentDate.value, deltaDays)
+        val today = com.example.domain.LocalDateUtils.todayLocalDate()
+        // Allow browsing past dates and today; clamp future dates to today
+        val clamped = if (next > today) today else next
+        selectDate(clamped)
+    }
+
+    fun openCanonicalMealEditor(
+        category: com.example.domain.MealCategory,
+        dateString: String = _currentDate.value,
+        prefill: MealEditorPrefill? = null
+    ) {
+        quickLogPreselectedMealType.value = category.storageName
+        quickLogTargetDate.value = dateString
+        mealEditorPrefill.value = prefill
+        showQuickLogDialog.value = true
+    }
+
+    fun closeCanonicalMealEditor() {
+        showQuickLogDialog.value = false
+        mealEditorPrefill.value = null
+    }
+
+    fun openGuideUnderstandTrend(metricLabel: String, range: com.example.domain.MealAnalysisRange = com.example.domain.MealAnalysisRange.LAST_7_DAYS) {
+        _mealAnalysisRange.value = range
+        guideTrendContextNote.value = metricLabel
+        guideSelectedTab.value = 2 // Understand My Meals
+        _currentDestination.value = AppDestination.AI_STUDIO
+        refreshMealAnalysis(range)
+    }
+
     fun refreshTodayData(forceCloudSync: Boolean = false) {
         val uid = _activeUserId.value ?: return
         val date = _currentDate.value
@@ -333,7 +463,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             localProfileWriteJob?.join()
 
             // 1. Immediately display local data from Room on IO dispatcher
-            loadLocalTodayState(uid, date)
+            loadLocalTodayState(uid, date, refreshFailed = false)
 
             // 2. Pull Cloud Firestore updates (throttled unless explicitly forced by user)
             val now = System.currentTimeMillis()
@@ -354,38 +484,69 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     prefs.edit { putBoolean(KEY_PENDING_THEME_SYNC, false) }
                 }
                 lastCloudSyncMs = System.currentTimeMillis()
-                loadLocalTodayState(uid, date)
+                _isRefreshStale.value = false
+                loadLocalTodayState(uid, date, refreshFailed = false)
             } catch (e: Exception) {
                 android.util.Log.w("MainViewModel", "Background cloud sync failed: ${e.message}")
+                _isRefreshStale.value = true
+                loadLocalTodayState(uid, date, refreshFailed = true)
             }
         }
     }
 
-    private suspend fun loadLocalTodayState(uid: String, date: String) {
-        val (user, profile, meals, waterLogs, activity) = withContext(Dispatchers.IO) {
+    private suspend fun loadLocalTodayState(uid: String, date: String, refreshFailed: Boolean = false) {
+        val snapshot = withContext(Dispatchers.IO) {
             val u = authRepo.getUser(uid)
             val p = dietRepo.getProfile(uid)
-            val m = database.mealLogDao().getMealLogsForDate(uid, date)
+            val containers = dietRepo.getCanonicalDayContainers(uid, date)
             val w = database.waterLogDao().getWaterLogsBetweenDates(uid, date, date)
             val a = database.activityLogDao().getActivityLogForDate(uid, date)
-            LocalTodaySnapshot(u, p, m, w, a)
+            val history = dietRepo.getTargetHistory(uid)
+            LocalTodaySnapshot(u, p, containers, w, a, history)
         }
-        _currentUser.value = user
-        _currentUserProfile.value = applyLoadedProfileTheme(profile)
-        _todayMealLogs.value = meals
-        _recentMeals.value = meals
-        _todayWaterLogs.value = waterLogs
-        _todayActivityLog.value = activity
+        val resolvedProfile = applyLoadedProfileTheme(snapshot.profile)
+        _currentUser.value = snapshot.user
+        _currentUserProfile.value = resolvedProfile
+        _targetHistory.value = snapshot.targetHistory
+        _canonicalDayContainers.value = snapshot.containers
+        val flatMeals = snapshot.containers.flatMap { it.confirmedItems }
+        _todayMealLogs.value = flatMeals
+        _recentMeals.value = flatMeals
+        _todayWaterLogs.value = snapshot.waterLogs
+        _todayActivityLog.value = snapshot.activity
+
+        val effectiveTargets = com.example.domain.TargetHistoryResolver.resolveForDate(
+            dateString = date,
+            history = snapshot.targetHistory,
+            currentProfile = resolvedProfile
+        )
+        _dailyCanonicalSummary.value = com.example.domain.CanonicalNutritionAggregator.summarizeDay(
+            dateString = date,
+            containers = snapshot.containers,
+            effectiveCalorieTarget = effectiveTargets.calorieTarget
+        )
+        _eatingInsightsReport.value = com.example.domain.EatingInsightsEngine.evaluate(
+            dateString = date,
+            containers = snapshot.containers,
+            profile = resolvedProfile,
+            effectiveTargets = effectiveTargets,
+            totalWaterMl = snapshot.waterLogs.sumOf { it.amountMl },
+            isStale = _isRefreshStale.value,
+            refreshFailed = refreshFailed
+        )
+        _dataRevision.value += 1L
 
         loadWeeklyTrends()
+        refreshMealAnalysis(_mealAnalysisRange.value)
     }
 
     private data class LocalTodaySnapshot(
         val user: UserEntity?,
         val profile: UserProfileEntity?,
-        val meals: List<MealLogEntity>,
+        val containers: List<com.example.domain.CanonicalMealContainer>,
         val waterLogs: List<WaterLogEntity>,
-        val activity: ActivityLogEntity?
+        val activity: ActivityLogEntity?,
+        val targetHistory: List<com.example.data.local.entity.TargetHistoryEntity>
     )
 
     fun handleChangePassword(oldPass: String, newPass: String, onResult: (Boolean, String) -> Unit) {
@@ -563,29 +724,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ONBOARDING & PROFILE UPDATES
     fun updateProfile(updated: UserProfileEntity, completeOnboarding: Boolean = false) {
-        val target = if (completeOnboarding) updated.copy(isOnboarded = true) else updated
+        val previous = _currentUserProfile.value
+        val nextRevision = (previous?.profileRevision ?: updated.profileRevision) + 1L
+        val target = updated.copy(
+            isOnboarded = if (completeOnboarding) true else updated.isOnboarded,
+            profileRevision = nextRevision
+        )
         // Apply immediately in memory & SharedPreferences so returning to Home never flickers or reverts
         _currentUserProfile.value = target
+        _themeMode.value = target.themeMode
         _isDarkMode.value = target.darkModeTheme
         _isHighContrast.value = target.highContrastTheme
         prefs.edit {
+            putString(KEY_THEME_MODE, target.themeMode)
             putBoolean(KEY_DARK_MODE, target.darkModeTheme)
             putBoolean(KEY_HIGH_CONTRAST, target.highContrastTheme)
             putBoolean(KEY_PENDING_THEME_SYNC, true)
         }
         lastCloudSyncMs = System.currentTimeMillis()
 
+        val targetsChanged = previous == null ||
+            previous.targetCalories != target.targetCalories ||
+            previous.dailyWaterTargetMl != target.dailyWaterTargetMl ||
+            previous.dailyStepTarget != target.dailyStepTarget
+
         val writeJob = viewModelScope.launch(Dispatchers.IO) {
             dietRepo.saveProfileLocal(target)
+            // Preserve historical targets with effective dates; never rewrite historical meal/water/step records
+            if (targetsChanged) {
+                val effectiveDate = if (previous == null) "1970-01-01" else com.example.domain.LocalDateUtils.todayLocalDate()
+                dietRepo.recordTargetHistorySnapshot(
+                    userId = target.userId,
+                    effectiveFromDate = effectiveDate,
+                    targetCalories = target.targetCalories,
+                    dailyWaterTargetMl = target.dailyWaterTargetMl,
+                    dailyStepTarget = target.dailyStepTarget
+                )
+            }
         }
         localProfileWriteJob = writeJob
 
         viewModelScope.launch {
             writeJob.join()
+            // Re-evaluate insights, trends, and food/recipe assessments against updated profile without modifying meals
+            loadLocalTodayState(target.userId, _currentDate.value)
             if (completeOnboarding) {
                 _currentDestination.value = AppDestination.HOME
-                showMessage("Onboarding complete! Welcome to your Mindful Diet.")
-                refreshTodayData()
+                showMessage("Onboarding complete! Welcome to NutriBites.")
             }
             val synced = withContext(Dispatchers.IO) {
                 dietRepo.syncProfileToCloud(target)
@@ -615,142 +800,343 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         customCarbs: Float?,
         customFat: Float?,
         customFiber: Float?,
+        targetDate: String = quickLogTargetDate.value.ifBlank { _currentDate.value },
+        nutritionSource: String = food?.dataSource ?: "AI / User Estimate",
+        servingBasis: String = if (food != null) "per 100g scaled" else "per serving",
+        clientMutationId: String = UUID.randomUUID().toString(),
+        expectedRevision: Long? = null,
+        onFailure: (String) -> Unit = {},
         onSuccess: () -> Unit
     ) {
-        val uid = _activeUserId.value ?: return
+        val uid = _activeUserId.value ?: return onFailure("Please sign in first.")
+        if (_isMealWriteInFlight.value) return
+
         viewModelScope.launch {
             val foodName = food?.name ?: customName.trim()
             if (foodName.isEmpty()) {
-                showMessage("Please enter a valid food name.")
+                val msg = "Please enter a valid food name."
+                showMessage(msg)
+                onFailure(msg)
+                return@launch
+            }
+            if (portionQuantity <= 0f || portionQuantity.isNaN() || portionQuantity.isInfinite()) {
+                val msg = "Quantity must be greater than 0."
+                showMessage(msg)
+                onFailure(msg)
                 return@launch
             }
 
-            val nutrition = if (food != null) {
-                NutritionCalculator.calculateNutrition(food, portionQuantity, portionUnit)
-            } else if (customCalories != null) {
-                com.example.domain.CalculatedNutrition(
-                    calculatedGrams = NutritionCalculator.calculateGrams(null, portionQuantity, portionUnit),
-                    calories = customCalories,
-                    protein = customProtein,
-                    carbs = customCarbs,
-                    fat = customFat,
-                    fiber = customFiber
-                )
-            } else {
-                val aiEst = aiOrchestrator.estimateMealNutrition(foodName, allFoods.value)
-                NutritionCalculator.calculateFromEstimate(aiEst, portionQuantity, portionUnit)
+            _isMealWriteInFlight.value = true
+            try {
+                val nutrition = if (food != null) {
+                    NutritionCalculator.calculateNutrition(food, portionQuantity, portionUnit)
+                } else if (customCalories != null || customProtein != null || customCarbs != null || customFat != null) {
+                    com.example.domain.CalculatedNutrition(
+                        calculatedGrams = NutritionCalculator.calculateGrams(null, portionQuantity, portionUnit),
+                        calories = customCalories,
+                        protein = customProtein,
+                        carbs = customCarbs,
+                        fat = customFat,
+                        fiber = customFiber
+                    )
+                } else {
+                    val aiEst = aiOrchestrator.estimateMealNutrition(foodName, allFoods.value)
+                    NutritionCalculator.calculateFromEstimate(aiEst, portionQuantity, portionUnit)
+                }
+
+                val category = com.example.domain.MealCategory.normalize(mealType)
+                val result = withContext(Dispatchers.IO) {
+                    dietRepo.addItemToCanonicalMeal(
+                        com.example.domain.AddMealItemRequest(
+                            userId = uid,
+                            dateString = targetDate,
+                            category = category,
+                            foodName = foodName,
+                            portionQuantity = portionQuantity,
+                            portionUnit = portionUnit,
+                            calculatedGrams = nutrition.calculatedGrams,
+                            calories = nutrition.calories,
+                            protein = nutrition.protein,
+                            carbs = nutrition.carbs,
+                            fat = nutrition.fat,
+                            fiber = nutrition.fiber,
+                            nutritionSource = nutritionSource,
+                            servingBasis = servingBasis,
+                            isNutritionPartial = nutrition.calories == null || nutrition.protein == null || nutrition.carbs == null || nutrition.fat == null,
+                            clientMutationId = clientMutationId,
+                            expectedRevision = expectedRevision
+                        )
+                    )
+                }
+
+                when (result) {
+                    is com.example.domain.MealMutationResult.Success -> {
+                        if (!result.wasIdempotentReplay) {
+                            showMessage("Saved $foodName in ${category.storageName} ($targetDate).")
+                        }
+                        loadLocalTodayState(uid, _currentDate.value)
+                        onSuccess()
+                    }
+                    is com.example.domain.MealMutationResult.StaleRevision -> {
+                        val msg = "This meal was updated elsewhere. Refreshing latest version..."
+                        showMessage(msg)
+                        loadLocalTodayState(uid, _currentDate.value)
+                        onFailure(msg)
+                    }
+                    is com.example.domain.MealMutationResult.ValidationError -> {
+                        showMessage(result.message)
+                        onFailure(result.message)
+                    }
+                    is com.example.domain.MealMutationResult.Error -> {
+                        showMessage(result.message)
+                        onFailure(result.message)
+                    }
+                }
+            } finally {
+                _isMealWriteInFlight.value = false
             }
+        }
+    }
 
-            val mealLog = MealLogEntity(
-                id = UUID.randomUUID().toString(),
-                userId = uid,
-                mealType = mealType,
-                dateString = _currentDate.value,
-                foodName = foodName,
-                portionQuantity = portionQuantity,
-                portionUnit = portionUnit,
-                calculatedGrams = nutrition.calculatedGrams,
-                calories = nutrition.calories,
-                protein = nutrition.protein,
-                carbs = nutrition.carbs,
-                fat = nutrition.fat,
-                fiber = nutrition.fiber,
-                isConfirmed = true
-            )
-
-            dietRepo.logMeal(mealLog)
-            showMessage("Logged $foodName for $mealType.")
-            refreshTodayData()
-            onSuccess()
+    fun editMealItem(
+        item: MealLogEntity,
+        newName: String,
+        newQuantity: Float,
+        newUnit: String,
+        newCalories: Float?,
+        newProtein: Float?,
+        newCarbs: Float?,
+        newFat: Float?,
+        newFiber: Float?,
+        newGrams: Float,
+        onResult: (Boolean, String?) -> Unit = { _, _ -> }
+    ) {
+        val uid = _activeUserId.value ?: return onResult(false, "Please sign in first.")
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                dietRepo.editItemInCanonicalMeal(
+                    com.example.domain.EditMealItemRequest(
+                        userId = uid,
+                        itemId = item.id,
+                        foodName = newName.trim(),
+                        portionQuantity = newQuantity,
+                        portionUnit = newUnit,
+                        calculatedGrams = newGrams,
+                        calories = newCalories,
+                        protein = newProtein,
+                        carbs = newCarbs,
+                        fat = newFat,
+                        fiber = newFiber,
+                        nutritionSource = item.nutritionSource,
+                        servingBasis = item.servingBasis,
+                        isNutritionPartial = newCalories == null || newProtein == null || newCarbs == null || newFat == null,
+                        consumedAt = item.consumedAt
+                    )
+                )
+            }
+            when (res) {
+                is com.example.domain.MealMutationResult.Success -> {
+                    showMessage("Updated ${newName.trim()}.")
+                    loadLocalTodayState(uid, _currentDate.value)
+                    onResult(true, null)
+                }
+                is com.example.domain.MealMutationResult.ValidationError -> {
+                    showMessage(res.message)
+                    onResult(false, res.message)
+                }
+                is com.example.domain.MealMutationResult.StaleRevision -> {
+                    val msg = "Meal changed concurrently; refreshed."
+                    showMessage(msg)
+                    loadLocalTodayState(uid, _currentDate.value)
+                    onResult(false, msg)
+                }
+                is com.example.domain.MealMutationResult.Error -> {
+                    showMessage(res.message)
+                    onResult(false, res.message)
+                }
+            }
         }
     }
 
     fun deleteMealLog(mealId: String) {
         val uid = _activeUserId.value ?: return
         viewModelScope.launch {
-            dietRepo.deleteMealById(mealId, uid)
-            showMessage("Meal removed.")
-            refreshTodayData()
+            withContext(Dispatchers.IO) {
+                dietRepo.removeItemFromCanonicalMeal(uid, mealId)
+            }
+            showMessage("Meal item removed.")
+            loadLocalTodayState(uid, _currentDate.value)
         }
     }
 
-    // WATER TRACKING
-    fun quickAddWater(amountMl: Int) {
+    fun deleteMealContainer(dateString: String, category: com.example.domain.MealCategory) {
         val uid = _activeUserId.value ?: return
         viewModelScope.launch {
-            val log = WaterLogEntity(
-                id = UUID.randomUUID().toString(),
-                userId = uid,
-                dateString = _currentDate.value,
-                amountMl = amountMl
-            )
-            dietRepo.logWater(log)
-            showMessage("Added +${amountMl}ml water.")
-            refreshTodayData()
+            withContext(Dispatchers.IO) {
+                dietRepo.deleteMealContainer(uid, dateString, category)
+            }
+            showMessage("Removed ${category.storageName} record for $dateString.")
+            loadLocalTodayState(uid, _currentDate.value)
+        }
+    }
+
+    fun moveMealContainer(
+        sourceDate: String,
+        sourceCategory: com.example.domain.MealCategory,
+        targetDate: String,
+        targetCategory: com.example.domain.MealCategory,
+        strategy: com.example.domain.MoveConflictStrategy = com.example.domain.MoveConflictStrategy.ABORT_IF_OCCUPIED,
+        onResult: (com.example.domain.MoveContainerResult) -> Unit
+    ) {
+        val uid = _activeUserId.value ?: return
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                dietRepo.moveMealContainer(
+                    userId = uid,
+                    sourceDate = sourceDate,
+                    sourceCategory = sourceCategory,
+                    targetDate = targetDate,
+                    targetCategory = targetCategory,
+                    strategy = strategy
+                )
+            }
+            if (res is com.example.domain.MoveContainerResult.Moved) {
+                showMessage("Moved ${sourceCategory.storageName} to ${targetCategory.storageName} ($targetDate).")
+                loadLocalTodayState(uid, _currentDate.value)
+            } else if (res is com.example.domain.MoveContainerResult.Error) {
+                showMessage(res.message)
+            }
+            onResult(res)
+        }
+    }
+
+    // WATER TRACKING (prevents repeated pending writes on rapid taps)
+    fun quickAddWater(amountMl: Int, targetDate: String = _currentDate.value) {
+        val uid = _activeUserId.value ?: return
+        if (_isWaterWriteInFlight.value) return
+        val mutationId = UUID.randomUUID().toString()
+        _isWaterWriteInFlight.value = true
+        viewModelScope.launch {
+            try {
+                val log = WaterLogEntity(
+                    id = mutationId,
+                    userId = uid,
+                    dateString = targetDate,
+                    amountMl = amountMl
+                )
+                val inserted = withContext(Dispatchers.IO) {
+                    dietRepo.logWater(log, mutationId)
+                }
+                if (inserted) {
+                    showMessage("Added +${amountMl} ml water.")
+                    loadLocalTodayState(uid, _currentDate.value)
+                }
+            } finally {
+                _isWaterWriteInFlight.value = false
+            }
         }
     }
 
     fun deleteWaterLog(id: String) {
         val uid = _activeUserId.value ?: return
         viewModelScope.launch {
-            dietRepo.deleteWaterLog(id, uid)
+            withContext(Dispatchers.IO) {
+                dietRepo.deleteWaterLog(id, uid)
+            }
             showMessage("Water entry removed.")
-            refreshTodayData()
+            loadLocalTodayState(uid, _currentDate.value)
         }
     }
 
-    // STEP TRACKING
-    fun updateSteps(steps: Int) {
+    // STEP TRACKING (explicit replace-total vs add-amount semantics)
+    fun updateSteps(
+        steps: Int,
+        mode: com.example.domain.StepUpdateMode = com.example.domain.StepUpdateMode.REPLACE_TOTAL,
+        targetDate: String = _currentDate.value
+    ) {
         val uid = _activeUserId.value ?: return
         viewModelScope.launch {
-            dietRepo.logSteps(uid, _currentDate.value, steps.coerceAtLeast(0))
-            showMessage("Updated step count to $steps.")
-            refreshTodayData()
+            val savedTotal = withContext(Dispatchers.IO) {
+                dietRepo.logSteps(uid, targetDate, steps.coerceAtLeast(0), mode)
+            }
+            val msg = if (mode == com.example.domain.StepUpdateMode.ADD_DELTA) {
+                "Added $steps steps (total: $savedTotal)."
+            } else {
+                "Updated step count to $savedTotal."
+            }
+            showMessage(msg)
+            loadLocalTodayState(uid, _currentDate.value)
         }
     }
 
-    // WEEKLY TRENDS (3 batched SQLite range queries instead of 21 per-day queries)
+    // WEEKLY TRENDS (canonical 7-day summary with effective target history & actual local dates)
     private suspend fun loadWeeklyTrends() {
         val uid = _activeUserId.value ?: return
-        val trends = withContext(Dispatchers.IO) {
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-            val dayFmt = SimpleDateFormat("EEE", Locale.getDefault())
+        val today = com.example.domain.LocalDateUtils.todayLocalDate()
+        val dates = com.example.domain.LocalDateUtils.lastNDaysLocalDates(7, today)
+        val startDate = dates.first()
+        val endDate = dates.last()
+        val profile = _currentUserProfile.value
+        val lang = _currentLanguage.value
 
-            val dateSlots = (6 downTo 0).map { daysAgo ->
-                val cal = Calendar.getInstance()
-                cal.add(Calendar.DAY_OF_YEAR, -daysAgo)
-                val dateStr = sdf.format(cal.time)
-                val dayLabel = if (daysAgo == 0) "Today" else dayFmt.format(cal.time)
-                Pair(dateStr, dayLabel)
+        val summary = withContext(Dispatchers.IO) {
+            val meals = database.mealLogDao().getMealLogsBetweenDates(uid, startDate, endDate)
+            val water = database.waterLogDao().getWaterLogsBetweenDates(uid, startDate, endDate)
+            val activity = database.activityLogDao().getActivityLogsBetweenDates(uid, startDate, endDate)
+            val history = dietRepo.getTargetHistory(uid)
+            com.example.domain.MealTrendAnalyzer.buildSevenDaySummary(
+                dates = dates,
+                todayDate = today,
+                mealLogs = meals,
+                waterLogs = water,
+                activityLogs = activity,
+                targetHistory = history,
+                profile = profile,
+                language = lang,
+                isStale = _isRefreshStale.value
+            )
+        }
+
+        _sevenDaySummary.value = summary
+        _weeklyTrends.value = summary.days.map { pt ->
+            DayTrend(
+                dayLabel = pt.shortDateLabel,
+                dateString = pt.dateString,
+                calories = pt.calories ?: 0f,
+                waterMl = pt.waterMl,
+                steps = pt.steps
+            )
+        }
+    }
+
+    fun refreshMealAnalysis(range: com.example.domain.MealAnalysisRange) {
+        _mealAnalysisRange.value = range
+        val uid = _activeUserId.value ?: return
+        viewModelScope.launch {
+            val today = com.example.domain.LocalDateUtils.todayLocalDate()
+            val dates = when (range) {
+                com.example.domain.MealAnalysisRange.TODAY -> listOf(_currentDate.value)
+                com.example.domain.MealAnalysisRange.LAST_7_DAYS -> com.example.domain.LocalDateUtils.lastNDaysLocalDates(7, today)
             }
+            val startDate = dates.first()
+            val endDate = dates.last()
+            val profile = _currentUserProfile.value
 
-            val startDate = dateSlots.first().first
-            val endDate = dateSlots.last().first
-
-            val mealsByDate = database.mealLogDao()
-                .getMealLogsBetweenDates(uid, startDate, endDate)
-                .groupBy { it.dateString }
-            val waterByDate = database.waterLogDao()
-                .getWaterLogsBetweenDates(uid, startDate, endDate)
-                .groupBy { it.dateString }
-            val activityByDate = database.activityLogDao()
-                .getActivityLogsBetweenDates(uid, startDate, endDate)
-                .associateBy { it.dateString }
-
-            dateSlots.map { (dStr, dayName) ->
-                val dayCal = mealsByDate[dStr]?.sumOf { (it.calories ?: 0f).toDouble() }?.toFloat() ?: 0f
-                val dayWater = waterByDate[dStr]?.sumOf { it.amountMl } ?: 0
-                val daySteps = activityByDate[dStr]?.steps ?: 0
-                DayTrend(
-                    dayLabel = dayName,
-                    dateString = dStr,
-                    calories = dayCal,
-                    waterMl = dayWater,
-                    steps = daySteps
+            val report = withContext(Dispatchers.IO) {
+                val meals = database.mealLogDao().getMealLogsBetweenDates(uid, startDate, endDate)
+                val water = database.waterLogDao().getWaterLogsBetweenDates(uid, startDate, endDate)
+                val history = dietRepo.getTargetHistory(uid)
+                com.example.domain.MealTrendAnalyzer.analyzeConfirmedMeals(
+                    range = range,
+                    dates = dates,
+                    mealLogs = meals,
+                    waterLogs = water,
+                    targetHistory = history,
+                    profile = profile
                 )
             }
+            _mealAnalysisReport.value = report
         }
-        _weeklyTrends.value = trends
     }
 
     // RECIPE & FOOD FIT HELPERS
@@ -914,45 +1300,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _recipeGenerationState.value = AiRecipeUiState.Idle
     }
 
+    /**
+     * Prefills the canonical meal editor with this recipe for explicit user review & confirmation.
+     * Viewing or selecting "Add to Meal" NEVER silently logs consumption without confirmation.
+     */
     fun logAiRecipeToMeals(recipe: ValidatedRecipe, mealType: String) {
-        val uid = _activeUserId.value ?: return
-        viewModelScope.launch {
-            val dateStr = getTodayDateString()
-            val mealLog = MealLogEntity(
-                id = UUID.randomUUID().toString(),
-                userId = uid,
-                mealType = mealType,
-                dateString = dateStr,
-                foodName = recipe.name,
+        val category = com.example.domain.MealCategory.normalize(mealType)
+        openCanonicalMealEditor(
+            category = category,
+            dateString = _currentDate.value,
+            prefill = MealEditorPrefill(
+                food = null,
+                customName = recipe.name,
                 portionQuantity = 1f,
-                portionUnit = "serving",
-                calculatedGrams = 200f,
+                portionUnit = "Serving",
                 calories = recipe.caloriesPerServing,
                 protein = recipe.proteinPerServing,
                 carbs = recipe.carbsPerServing,
                 fat = recipe.fatPerServing,
                 fiber = recipe.fiberPerServing,
-                isConfirmed = true
+                nutritionSource = "Nutri Guide Recipe",
+                servingBasis = "per serving"
             )
-            dietRepo.logMeal(mealLog)
-            refreshTodayData()
-            val msg = if (_currentLanguage.value == AppLanguage.HINDI) {
-                "'${recipe.name}' आज के भोजन में जोड़ा गया!"
-            } else {
-                "Added '${recipe.name}' to today's $mealType!"
-            }
-            showMessage(msg)
-        }
+        )
     }
 
-    // Conversational Food Guidance (Ask Mindful Chef)
+    // Conversational Food Guidance (Ask Mindful)
     private val _chatUiState = MutableStateFlow(AiChatUiState())
     val chatUiState: StateFlow<AiChatUiState> = _chatUiState.asStateFlow()
 
-    fun sendConversationalQuery(query: String) {
+    fun setGuideDiaryContextEnabled(enabled: Boolean) {
+        guideDiaryContextEnabled.value = enabled
+    }
+
+    fun sendConversationalQuery(query: String, includeDiaryContext: Boolean = guideDiaryContextEnabled.value) {
         if (query.isBlank()) return
+        val trimmed = query.trim()
         val currentMessages = _chatUiState.value.messages.toMutableList()
-        val userMsg = ChatMessage(isFromUser = true, text = query.trim())
+        val userMsg = ChatMessage(isFromUser = true, text = trimmed)
         currentMessages.add(userMsg)
         _chatUiState.value = _chatUiState.value.copy(
             messages = currentMessages,
@@ -963,16 +1348,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val profile = _currentUserProfile.value
             val langCode = _currentLanguage.value.code
+            val effectivePrompt = if (includeDiaryContext) {
+                val summary = _dailyCanonicalSummary.value
+                val itemsText = summary.containers.flatMap { c ->
+                    c.confirmedItems.map { "${c.category.storageName}: ${it.foodName} (${it.portionQuantity} ${it.portionUnit}, ${it.calories?.toInt()?.toString() ?: "unknown"} kcal)" }
+                }
+                val diarySnippet = if (itemsText.isEmpty()) {
+                    "Confirmed diary (${summary.dateString}): no meals logged yet."
+                } else {
+                    "Confirmed diary (${summary.dateString}): ${itemsText.joinToString("; ")}. " +
+                        (if (summary.hasPartialNutrients) "Note: some nutrient values are unknown/partial." else "")
+                }
+                "$trimmed\n\n[User-approved diary context — $diarySnippet]"
+            } else {
+                trimmed
+            }
+
             val result = aiOrchestrator.sendConversationalQuery(
                 history = currentMessages,
-                query = query.trim(),
+                query = effectivePrompt,
                 profile = profile,
                 languageCode = langCode
             )
             result.fold(
                 onSuccess = { chefReply ->
+                    val disclosurePrefix = if (includeDiaryContext) {
+                        if (_currentLanguage.value == AppLanguage.HINDI) {
+                            "[स्रोत: आपकी पुष्ट डायरी (${_currentDate.value}) — सामान्य जानकारी, चिकित्सीय सलाह नहीं]\n"
+                        } else {
+                            "[Source: Your confirmed diary (${_currentDate.value}) — general guidance only, not medical advice]\n"
+                        }
+                    } else ""
                     val updatedMessages = _chatUiState.value.messages.toMutableList()
-                    updatedMessages.add(ChatMessage(isFromUser = false, text = chefReply))
+                    updatedMessages.add(ChatMessage(isFromUser = false, text = disclosurePrefix + chefReply))
                     _chatUiState.value = _chatUiState.value.copy(
                         messages = updatedMessages,
                         isLoading = false
@@ -1105,14 +1513,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // Pending captured voice transcript requiring explicit user review & confirmation before sending
+    private val _pendingVoiceTranscript = MutableStateFlow<String?>(null)
+    val pendingVoiceTranscript: StateFlow<String?> = _pendingVoiceTranscript.asStateFlow()
+
     fun startOmniVoiceListening() {
         val lang = _currentLanguage.value
+        _pendingVoiceTranscript.value = null
         voiceAssistantManager.startOmniVoiceCapture(
             languageCode = lang.code,
             scope = viewModelScope
         ) { transcript ->
-            sendOmniVoiceRecipeQuery(transcript, autoSpeak = true)
+            // Mandatory transcript review & confirmation before sending — never auto-send raw speech!
+            _pendingVoiceTranscript.value = transcript.trim()
         }
+    }
+
+    fun updatePendingVoiceTranscript(edited: String) {
+        _pendingVoiceTranscript.value = edited
+    }
+
+    fun confirmAndSendPendingVoiceTranscript(autoSpeak: Boolean = true) {
+        val text = _pendingVoiceTranscript.value?.trim().orEmpty()
+        _pendingVoiceTranscript.value = null
+        if (text.isNotBlank()) {
+            sendOmniVoiceRecipeQuery(text, autoSpeak = autoSpeak)
+        }
+    }
+
+    fun discardPendingVoiceTranscript() {
+        _pendingVoiceTranscript.value = null
     }
 
     fun stopOmniVoiceListening() {
@@ -1196,7 +1626,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 feedbackRepo.submitFeedback(feedback)
-                _snackbarMessage.value = "Thank you! Your feedback helps Mindful Diet improve."
+                _snackbarMessage.value = "Thank you! Your feedback helps NutriBites improve."
                 onComplete(true)
             } catch (_: Exception) {
                 _snackbarMessage.value = "Feedback saved locally."
@@ -1214,12 +1644,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun getTodayDateString(): String {
-        return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        return com.example.domain.LocalDateUtils.todayLocalDate()
     }
 
     companion object {
         private const val KEY_DARK_MODE = "dark_mode_theme"
         private const val KEY_HIGH_CONTRAST = "high_contrast_theme"
+        private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_PENDING_THEME_SYNC = "pending_theme_sync"
     }
 }

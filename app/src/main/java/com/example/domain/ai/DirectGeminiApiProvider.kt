@@ -35,7 +35,7 @@ class DirectGeminiApiProvider(
         }
 
         val prompt = buildString {
-            appendLine("You are the AI food-fit assessment specialist for Mindful Diet.")
+            appendLine("You are the AI food-fit assessment specialist for NutriBites.")
             appendLine("Analyze the following query submitted by the user:")
             appendLine("Food query: \"${request.query}\"")
             if (request.mealContext != null) {
@@ -76,7 +76,7 @@ class DirectGeminiApiProvider(
         }
 
         val prompt = buildString {
-            appendLine("You are an expert Indian culinary chef and nutritionist for Mindful Diet.")
+            appendLine("You are an expert Indian culinary chef and nutritionist for NutriBites.")
             appendLine("Generate EXACTLY $count distinct, authentic Indian recipes matching EVERY user constraint below.")
             appendLine("Non-negotiable strict constraints:")
             appendLine("- Return EXACTLY $count different recipes in the \"recipes\" array.")
@@ -115,7 +115,7 @@ class DirectGeminiApiProvider(
         }
 
         val chatPrompt = buildString {
-            appendLine("System: You are the Mindful Diet Master Chef and Ayurvedic Nutritionist.")
+            appendLine("System: You are the NutriBites Master Chef and Ayurvedic Nutritionist.")
             appendLine("Provide concise, grounded, practical advice tailored to the user profile below:")
             appendLine(context)
             appendLine("Rules: Never make medical claims; focus on authentic Indian cooking methods, Ayurvedic digestive properties (Vata/Pitta/Kapha), and compliant ingredient substitutions.")
@@ -151,7 +151,7 @@ class DirectGeminiApiProvider(
         }
 
         val prompt = buildString {
-            appendLine("You are a clinical nutritionist and ICMR-NIN Indian food composition specialist for Mindful Diet.")
+            appendLine("You are a clinical nutritionist and ICMR-NIN Indian food composition specialist for NutriBites.")
             appendLine("Estimate accurate nutritional values per 100g of the following prepared meal or food item:")
             appendLine("Meal/Dish: \"$mealName\"")
             appendLine("Return a single JSON object with:")

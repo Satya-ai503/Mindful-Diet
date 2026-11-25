@@ -9,8 +9,10 @@ import androidx.room.Update
 import com.example.data.local.entity.ActivityLogEntity
 import com.example.data.local.entity.FeedbackEntity
 import com.example.data.local.entity.FoodEntity
+import com.example.data.local.entity.MealContainerEntity
 import com.example.data.local.entity.MealLogEntity
 import com.example.data.local.entity.RecipeEntity
+import com.example.data.local.entity.TargetHistoryEntity
 import com.example.data.local.entity.UserEntity
 import com.example.data.local.entity.UserProfileEntity
 import com.example.data.local.entity.WaterLogEntity
@@ -89,6 +91,42 @@ interface RecipeDao {
 }
 
 @Dao
+interface MealContainerDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertContainer(container: MealContainerEntity)
+
+    @Query("SELECT * FROM meal_containers WHERE userId = :userId AND dateString = :dateString AND category = :category LIMIT 1")
+    suspend fun getContainer(userId: String, dateString: String, category: String): MealContainerEntity?
+
+    @Query("SELECT * FROM meal_containers WHERE id = :containerId AND userId = :userId LIMIT 1")
+    suspend fun getContainerById(containerId: String, userId: String): MealContainerEntity?
+
+    @Query("SELECT * FROM meal_containers WHERE userId = :userId AND dateString = :dateString")
+    suspend fun getContainersForDate(userId: String, dateString: String): List<MealContainerEntity>
+
+    @Query("SELECT * FROM meal_containers WHERE userId = :userId AND dateString >= :startDate AND dateString <= :endDate ORDER BY dateString ASC")
+    suspend fun getContainersBetweenDates(userId: String, startDate: String, endDate: String): List<MealContainerEntity>
+
+    @Query("DELETE FROM meal_containers WHERE id = :containerId AND userId = :userId")
+    suspend fun deleteContainerById(containerId: String, userId: String)
+
+    @Query("DELETE FROM meal_containers WHERE userId = :userId")
+    suspend fun deleteAllContainersForUser(userId: String)
+}
+
+@Dao
+interface TargetHistoryDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTargetHistory(entry: TargetHistoryEntity)
+
+    @Query("SELECT * FROM target_history WHERE userId = :userId ORDER BY effectiveFromDate ASC")
+    suspend fun getTargetHistoryForUser(userId: String): List<TargetHistoryEntity>
+
+    @Query("DELETE FROM target_history WHERE userId = :userId")
+    suspend fun deleteTargetHistoryForUser(userId: String)
+}
+
+@Dao
 interface MealLogDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMealLog(mealLog: MealLogEntity)
@@ -102,13 +140,25 @@ interface MealLogDao {
     @Query("DELETE FROM meal_logs WHERE id = :id AND userId = :userId")
     suspend fun deleteMealLogById(id: String, userId: String)
 
-    @Query("SELECT * FROM meal_logs WHERE userId = :userId AND dateString = :date ORDER BY createdAt DESC")
+    @Query("DELETE FROM meal_logs WHERE containerId = :containerId AND userId = :userId")
+    suspend fun deleteMealLogsForContainer(containerId: String, userId: String)
+
+    @Query("SELECT * FROM meal_logs WHERE containerId = :containerId AND userId = :userId ORDER BY consumedAt ASC")
+    suspend fun getMealLogsForContainer(containerId: String, userId: String): List<MealLogEntity>
+
+    @Query("SELECT * FROM meal_logs WHERE id = :id AND userId = :userId LIMIT 1")
+    suspend fun getMealLogById(id: String, userId: String): MealLogEntity?
+
+    @Query("SELECT * FROM meal_logs WHERE userId = :userId AND clientMutationId = :clientMutationId AND clientMutationId != '' LIMIT 1")
+    suspend fun findByClientMutationId(userId: String, clientMutationId: String): MealLogEntity?
+
+    @Query("SELECT * FROM meal_logs WHERE userId = :userId AND dateString = :date ORDER BY consumedAt ASC")
     fun getMealLogsForDateFlow(userId: String, date: String): Flow<List<MealLogEntity>>
 
-    @Query("SELECT * FROM meal_logs WHERE userId = :userId AND dateString = :date ORDER BY createdAt DESC")
+    @Query("SELECT * FROM meal_logs WHERE userId = :userId AND dateString = :date ORDER BY consumedAt ASC")
     suspend fun getMealLogsForDate(userId: String, date: String): List<MealLogEntity>
 
-    @Query("SELECT * FROM meal_logs WHERE userId = :userId AND dateString >= :startDate AND dateString <= :endDate ORDER BY dateString ASC")
+    @Query("SELECT * FROM meal_logs WHERE userId = :userId AND dateString >= :startDate AND dateString <= :endDate ORDER BY dateString ASC, consumedAt ASC")
     suspend fun getMealLogsBetweenDates(userId: String, startDate: String, endDate: String): List<MealLogEntity>
 
     @Query("SELECT * FROM meal_logs WHERE userId = :userId ORDER BY createdAt DESC LIMIT 20")

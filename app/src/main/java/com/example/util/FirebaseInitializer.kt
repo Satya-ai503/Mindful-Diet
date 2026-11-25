@@ -2,6 +2,9 @@ package com.example.util
 
 import android.content.Context
 import android.util.Log
+import androidx.annotation.StringRes
+import com.example.BuildConfig
+import com.example.R
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 
@@ -18,7 +21,7 @@ object FirebaseInitializer {
 
     fun getWebClientId(context: Context): String {
         val appContext = context.applicationContext ?: context
-        return getNamedString(appContext, "default_web_client_id", FALLBACK_WEB_CLIENT_ID)
+        return getStringOrFallback(appContext, R.string.default_web_client_id, FALLBACK_WEB_CLIENT_ID)
     }
 
     @Synchronized
@@ -34,7 +37,9 @@ object FirebaseInitializer {
         try {
             val defaultApp = FirebaseApp.initializeApp(appContext)
             if (defaultApp != null) {
-                Log.d(TAG, "Firebase initialized via default resource configuration.")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Firebase initialized via default resource configuration.")
+                }
                 return defaultApp
             }
         } catch (e: Exception) {
@@ -42,11 +47,11 @@ object FirebaseInitializer {
         }
 
         // 3. Fallback to explicit options to guarantee initialization never fails
-        val appId = getNamedString(appContext, "google_app_id", FALLBACK_APP_ID)
-        val apiKey = getNamedString(appContext, "google_api_key", FALLBACK_API_KEY)
-        val projectId = getNamedString(appContext, "project_id", FALLBACK_PROJECT_ID)
-        val senderId = getNamedString(appContext, "gcm_defaultSenderId", FALLBACK_SENDER_ID)
-        val storageBucket = getNamedString(appContext, "google_storage_bucket", FALLBACK_STORAGE_BUCKET)
+        val appId = getStringOrFallback(appContext, R.string.google_app_id, FALLBACK_APP_ID)
+        val apiKey = getStringOrFallback(appContext, R.string.google_api_key, FALLBACK_API_KEY)
+        val projectId = getStringOrFallback(appContext, R.string.project_id, FALLBACK_PROJECT_ID)
+        val senderId = getStringOrFallback(appContext, R.string.gcm_defaultSenderId, FALLBACK_SENDER_ID)
+        val storageBucket = getStringOrFallback(appContext, R.string.google_storage_bucket, FALLBACK_STORAGE_BUCKET)
 
         val options = FirebaseOptions.Builder()
             .setApplicationId(appId)
@@ -58,7 +63,7 @@ object FirebaseInitializer {
 
         return try {
             val explicitApp = FirebaseApp.initializeApp(appContext, options)
-            if (com.example.BuildConfig.DEBUG) {
+            if (BuildConfig.DEBUG) {
                 Log.i(TAG, "FirebaseApp successfully initialized with explicit options (projectId=$projectId)")
             }
             explicitApp
@@ -68,16 +73,10 @@ object FirebaseInitializer {
         }
     }
 
-    @android.annotation.SuppressLint("DiscouragedApi")
-    private fun getNamedString(context: Context, name: String, fallback: String): String {
+    private fun getStringOrFallback(context: Context, @StringRes resId: Int, fallback: String): String {
         return try {
-            val resId = context.resources.getIdentifier(name, "string", context.packageName)
-            if (resId != 0) {
-                val str = context.getString(resId)
-                if (str.isNotBlank()) str else fallback
-            } else {
-                fallback
-            }
+            val str = context.getString(resId)
+            if (str.isNotBlank()) str else fallback
         } catch (_: Exception) {
             fallback
         }

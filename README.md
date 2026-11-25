@@ -1,6 +1,6 @@
-# Mindful Diet
+# NutriBites
 
-An India-first wellness and nutrition Android application built with Kotlin, Jetpack Compose, Material 3, Room, and Firebase. Mindful Diet pairs personalized Indian meal tracking and hydration/movement habit logging with Gemini-powered culinary intelligence, deterministic dietary safety validation, and the **Mindful Voice AI** assistant.
+An India-first wellness and nutrition Android application built with Kotlin, Jetpack Compose, Material 3, Room, and Firebase. NutriBites pairs personalized Indian meal tracking and hydration/movement habit logging with Gemini-powered culinary intelligence, deterministic dietary safety validation, and the **Mindful Voice AI** assistant.
 
 ---
 

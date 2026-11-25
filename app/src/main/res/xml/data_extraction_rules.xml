@@ -1,16 +1,15 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <!-- Default cloud backup inclusion rules apply. -->
+        <include domain="sharedpref" path="." />
+        <exclude domain="sharedpref" path="mindful_diet_auth.xml" />
+        <exclude domain="sharedpref" path="mindful_diet_gemini_prefs.xml" />
+        <exclude domain="sharedpref" path="mindful_diet_omni_voice_prefs.xml" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <include domain="sharedpref" path="." />
+        <exclude domain="sharedpref" path="mindful_diet_auth.xml" />
+        <exclude domain="sharedpref" path="mindful_diet_gemini_prefs.xml" />
+        <exclude domain="sharedpref" path="mindful_diet_omni_voice_prefs.xml" />
     </device-transfer>
-    -->
 </data-extraction-rules>

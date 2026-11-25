@@ -337,8 +337,8 @@ class ExampleUnitTest {
         assertEquals(com.example.ui.i18n.AppLanguage.ENGLISH, en.language)
         assertEquals(com.example.ui.i18n.AppLanguage.HINDI, hi.language)
 
-        assertEquals("Mindful Diet", en.appName)
-        assertEquals("माइंडफुल डाइट", hi.appName)
+        assertEquals("NutriBites", en.appName)
+        assertEquals("न्यूट्रीबाइट्स", hi.appName)
 
         assertEquals("Home", en.navHome)
         assertEquals("होम", hi.navHome)

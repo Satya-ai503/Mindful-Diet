@@ -1,6 +1,7 @@
 package com.example.data.local.entity
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "users")
@@ -34,7 +35,9 @@ data class UserProfileEntity(
     val targetCalories: Int? = null, // Approved calorie target or null if unapproved/uncalculated
     val isOnboarded: Boolean = false,
     val highContrastTheme: Boolean = false,
-    val darkModeTheme: Boolean = false
+    val darkModeTheme: Boolean = false,
+    val themeMode: String = "system", // "system", "light", "dark"
+    val profileRevision: Long = 1L
 )
 
 @Entity(tableName = "foods")
@@ -82,13 +85,40 @@ data class RecipeEntity(
     val spiceLevel: String // Mild, Medium, Spicy
 )
 
-@Entity(tableName = "meal_logs")
+/**
+ * Canonical single meal container per (userId, dateString, category).
+ * Enforces the cross-module Single Meal Logging Contract persistently at the SQLite boundary.
+ */
+@Entity(
+    tableName = "meal_containers",
+    indices = [
+        Index(value = ["userId", "dateString", "category"], unique = true)
+    ]
+)
+data class MealContainerEntity(
+    @PrimaryKey
+    val id: String,
+    val userId: String,
+    val dateString: String, // Local calendar date "YYYY-MM-DD"
+    val category: String,   // Breakfast, Lunch, Dinner, Snacks
+    val revision: Long = 1L,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "meal_logs",
+    indices = [
+        Index(value = ["containerId"]),
+        Index(value = ["userId", "dateString"])
+    ]
+)
 data class MealLogEntity(
     @PrimaryKey
     val id: String,
     val userId: String,
-    val mealType: String, // Breakfast, Lunch, Dinner, Snack
-    val dateString: String, // "YYYY-MM-DD"
+    val mealType: String, // Breakfast, Lunch, Dinner, Snacks
+    val dateString: String, // Local calendar date "YYYY-MM-DD"
     val foodName: String,
     val portionQuantity: Float,
     val portionUnit: String, // Katori, Roti, Piece, Cup, Spoon, Gram
@@ -99,6 +129,34 @@ data class MealLogEntity(
     val fat: Float?,
     val fiber: Float?,
     val isConfirmed: Boolean = true,
+    val createdAt: Long = System.currentTimeMillis(),
+    val containerId: String = "",
+    val consumedAt: Long = createdAt,
+    val nutritionSource: String = "ICMR/IFCT",
+    val servingBasis: String = "per serving",
+    val isNutritionPartial: Boolean = false,
+    val clientMutationId: String = "",
+    val containerRevision: Long = 1L
+)
+
+/**
+ * Effective-dated target history so changing goals never retroactively alters historical
+ * Progress & Trends target comparisons or historical meal/water/step records.
+ */
+@Entity(
+    tableName = "target_history",
+    indices = [
+        Index(value = ["userId", "effectiveFromDate"], unique = true)
+    ]
+)
+data class TargetHistoryEntity(
+    @PrimaryKey
+    val id: String,
+    val userId: String,
+    val effectiveFromDate: String, // Local calendar date "YYYY-MM-DD"
+    val targetCalories: Int?,
+    val dailyWaterTargetMl: Int?,
+    val dailyStepTarget: Int?,
     val createdAt: Long = System.currentTimeMillis()
 )
 

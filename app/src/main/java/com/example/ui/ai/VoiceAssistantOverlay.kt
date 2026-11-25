@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,6 +55,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -61,7 +63,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,14 +78,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.MainViewModel
 import com.example.ui.i18n.LocalAppStrings
 import kotlin.math.sin
 
 /**
- * Interactive Omni Voice Chef Overlay scoped to the active Recipe Details screen.
- * Designed to fit cleanly on a single screen/page with adaptive height, single-row
- * quick prompts, live waveform controls, chat history, and keyboard-safe input bar.
+ * Interactive Voice Overlay with explicit microphone permission gating and mandatory
+ * editable transcript review before sending any voice query.
  */
 @Composable
 fun VoiceAssistantOverlay(
@@ -102,6 +103,7 @@ fun VoiceAssistantOverlay(
     val partialTranscript by viewModel.voiceAssistantManager.partialTranscript.collectAsStateWithLifecycle()
     val audioLevel by viewModel.voiceAssistantManager.audioLevel.collectAsStateWithLifecycle()
     val voiceError by viewModel.voiceAssistantManager.voiceError.collectAsStateWithLifecycle()
+    val pendingTranscript by viewModel.pendingVoiceTranscript.collectAsStateWithLifecycle()
 
     var showPermissionMessage by remember { mutableStateOf(false) }
     var textFallbackInput by remember { mutableStateOf("") }
@@ -110,7 +112,9 @@ fun VoiceAssistantOverlay(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         showPermissionMessage = !granted
-        viewModel.startOmniVoiceListening()
+        if (granted) {
+            viewModel.startOmniVoiceListening()
+        }
     }
 
     val listState = rememberLazyListState()
@@ -129,6 +133,7 @@ fun VoiceAssistantOverlay(
 
     Dialog(
         onDismissRequest = {
+            viewModel.discardPendingVoiceTranscript()
             viewModel.closeOmniVoice()
             onDismiss()
         },
@@ -160,7 +165,7 @@ fun VoiceAssistantOverlay(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Compact Header: Omni Voice Title + Recipe Context + Close
+                    // Header
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -185,35 +190,31 @@ fun VoiceAssistantOverlay(
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
-                            Column {
-                                Text(
-                                    text = strings.omniVoiceTitle,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Text(
+                                text = strings.omniVoiceTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
                         IconButton(
                             onClick = {
+                                viewModel.discardPendingVoiceTranscript()
                                 viewModel.closeOmniVoice()
                                 onDismiss()
                             },
                             modifier = Modifier.testTag("btn_close_omni_voice")
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = strings.close
-                            )
+                            Icon(imageVector = Icons.Filled.Close, contentDescription = strings.close)
                         }
                     }
 
                     HorizontalDivider()
 
-                    // Compact Single-Page Voice Hub (Mic + Waveform + Status + Audio Controls)
+                    // Voice Hub
                     OmniVoiceWaveformHub(
                         isListening = isListening,
                         isSpeaking = isSpeaking,
@@ -229,6 +230,7 @@ fun VoiceAssistantOverlay(
                                     Manifest.permission.RECORD_AUDIO
                                 ) == PackageManager.PERMISSION_GRANTED
                                 if (granted) {
+                                    showPermissionMessage = false
                                     viewModel.startOmniVoiceListening()
                                 } else {
                                     permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -241,6 +243,58 @@ fun VoiceAssistantOverlay(
                         },
                         hasSpokenReply = !omniState.lastSpokenResponse.isNullOrBlank()
                     )
+
+                    // Mandatory Transcript Review & Confirmation Card before sending voice input
+                    if (pendingTranscript != null) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("card_voice_transcript_review")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = strings.reviewTranscriptTitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                OutlinedTextField(
+                                    value = pendingTranscript.orEmpty(),
+                                    onValueChange = { viewModel.updatePendingVoiceTranscript(it) },
+                                    singleLine = false,
+                                    maxLines = 3,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("input_voice_transcript_edit")
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(
+                                        onClick = { viewModel.discardPendingVoiceTranscript() },
+                                        modifier = Modifier.testTag("btn_discard_voice_transcript")
+                                    ) {
+                                        Text(strings.discardBtn)
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Button(
+                                        enabled = !pendingTranscript.isNullOrBlank() && !omniState.isThinking,
+                                        onClick = { viewModel.confirmAndSendPendingVoiceTranscript(autoSpeak = true) },
+                                        modifier = Modifier.testTag("btn_confirm_send_voice_transcript")
+                                    ) {
+                                        Text(strings.confirmAndSendBtn, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     if (showPermissionMessage) {
                         Surface(
@@ -272,13 +326,13 @@ fun VoiceAssistantOverlay(
                         }
                     }
 
-                    // Conversation History List (takes flexible remaining space cleanly)
+                    // Conversation History
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .heightIn(min = 110.dp, max = 260.dp)
+                            .heightIn(min = 100.dp, max = 240.dp)
                             .testTag("omni_voice_message_list"),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -295,22 +349,14 @@ fun VoiceAssistantOverlay(
                                         bottomStart = if (isUser) 14.dp else 4.dp,
                                         bottomEnd = if (isUser) 4.dp else 14.dp
                                     ),
-                                    color = if (isUser) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    },
+                                    color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                                     modifier = Modifier.fillMaxWidth(0.90f)
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
                                         Text(
                                             text = msg.text,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = if (isUser) {
-                                                MaterialTheme.colorScheme.onPrimary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            }
+                                            color = if (isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         if (!isUser) {
                                             Spacer(modifier = Modifier.height(4.dp))
@@ -344,7 +390,7 @@ fun VoiceAssistantOverlay(
                         }
                     }
 
-                    // Single-row horizontally scrollable Quick Prompts (keeps everything on one page)
+                    // Quick Prompts
                     val quickPrompts = listOf(
                         strings.omniVoiceQuickSub,
                         strings.omniVoiceQuickAyurveda,
@@ -358,9 +404,7 @@ fun VoiceAssistantOverlay(
                         itemsIndexed(quickPrompts) { idx, qp ->
                             FilterChip(
                                 selected = false,
-                                onClick = {
-                                    viewModel.sendOmniVoiceRecipeQuery(qp, autoSpeak = true)
-                                },
+                                onClick = { viewModel.sendOmniVoiceRecipeQuery(qp, autoSpeak = true) },
                                 label = { Text(qp, fontSize = 11.sp, maxLines = 1) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
@@ -405,22 +449,14 @@ fun VoiceAssistantOverlay(
                                 .size(48.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (textFallbackInput.isNotBlank()) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    }
+                                    if (textFallbackInput.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
                                 )
                                 .testTag("btn_send_omni_voice_text")
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Send,
                                 contentDescription = strings.sendBtn,
-                                tint = if (textFallbackInput.isNotBlank()) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                                tint = if (textFallbackInput.isNotBlank()) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -472,15 +508,12 @@ private fun OmniVoiceWaveformHub(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Primary Microphone Action Button (52dp touch target)
             Box(
                 modifier = Modifier
                     .size(52.dp)
                     .scale(micScale)
                     .clip(CircleShape)
-                    .background(
-                        if (isListening) Color(0xFFD32F2F) else MaterialTheme.colorScheme.primary
-                    )
+                    .background(if (isListening) Color(0xFFD32F2F) else MaterialTheme.colorScheme.primary)
                     .clickable { onMicClick() }
                     .testTag("btn_omni_voice_mic"),
                 contentAlignment = Alignment.Center
@@ -501,7 +534,6 @@ private fun OmniVoiceWaveformHub(
                 }
             }
 
-            // Equalizer + Live Status
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -567,11 +599,7 @@ private fun OmniVoiceWaveformHub(
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     modifier = Modifier.testTag("btn_omni_voice_stop_audio")
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.VolumeOff,
-                        contentDescription = strings.omniVoiceStopSpeaking,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Icon(Icons.AutoMirrored.Filled.VolumeOff, contentDescription = strings.omniVoiceStopSpeaking, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(strings.omniVoiceStopSpeaking, fontSize = 11.sp)
                 }
@@ -582,11 +610,7 @@ private fun OmniVoiceWaveformHub(
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     modifier = Modifier.testTag("btn_omni_voice_replay_last")
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = strings.omniVoiceReplayAudio,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = strings.omniVoiceReplayAudio, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(strings.omniVoiceReplayAudio, fontSize = 11.sp)
                 }

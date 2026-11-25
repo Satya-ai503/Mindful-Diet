@@ -64,14 +64,18 @@ object GeminiApiKeyManager {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit { putString(KEY_USER_API_KEY, trimmed) }
         inMemoryOverrideKey = trimmed.takeIf { it.isNotBlank() }
-        Log.i(TAG, "User Gemini API key saved successfully.")
+        if (BuildConfig.DEBUG) {
+            Log.i(TAG, "User Gemini API key saved successfully.")
+        }
     }
 
     fun clearUserApiKey(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit { remove(KEY_USER_API_KEY) }
         inMemoryOverrideKey = null
-        Log.i(TAG, "User Gemini API key cleared.")
+        if (BuildConfig.DEBUG) {
+            Log.i(TAG, "User Gemini API key cleared.")
+        }
     }
 
     fun isUserCustomKeySet(context: Context): Boolean {
