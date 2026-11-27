@@ -1,17 +1,14 @@
 package com.example
 
 import android.app.Application
-import android.util.Log
-import com.example.util.FirebaseInitializer
 
 class MindfulDietApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        try {
-            FirebaseInitializer.ensureInitialized(this)
-            Log.i("MindfulDietApp", "Application onCreate: Firebase initialized successfully.")
-        } catch (e: Exception) {
-            Log.e("MindfulDietApp", "Failed initializing Firebase in Application.onCreate", e)
-        }
+        // NOTE: Do NOT initialize Firebase or App Check in Application.onCreate().
+        // MainActivity.onCreate() calls configureAppCheck(this, intent) first so the
+        // FIREBASE_APPCHECK_DEBUG_TOKEN intent extra is written synchronously before
+        // FirebaseAppCheck or any Firebase service initializes.
     }
 }
+

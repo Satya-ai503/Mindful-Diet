@@ -864,7 +864,85 @@ class ExampleUnitTest {
         assertFalse(mergedFromCloud.darkModeTheme)
         assertTrue(mergedFromCloud.highContrastTheme)
     }
+
+    @Test
+    fun testConversationalQueryReturnsFailureInsteadOfUnrelatedDefaultRecipeWhenNetworkFails() = kotlinx.coroutines.runBlocking {
+        val failingProvider = object : com.example.domain.ai.AiProvider {
+            override suspend fun proposeFoodFit(request: com.example.domain.ai.AiFoodFitRequest) =
+                Result.failure<com.example.domain.ai.AiFoodFitProposal>(Exception("Network unavailable"))
+
+            override suspend fun proposeRecipes(promptContext: String, count: Int) =
+                Result.failure<List<com.example.domain.ai.AiRecipeProposal>>(Exception("Network unavailable"))
+
+            override suspend fun sendConversationalMessage(
+                history: List<com.example.domain.ai.ChatMessage>,
+                prompt: String,
+                context: String
+            ) = Result.failure<String>(Exception("Network unavailable"))
+        }
+
+        val orchestrator = com.example.domain.ai.AiOrchestrator(
+            context = null,
+            firebaseProvider = failingProvider,
+            directProvider = failingProvider
+        )
+
+        val result = orchestrator.sendConversationalQuery(
+            history = emptyList(),
+            query = "How much protein is in paneer?",
+            profile = UserProfileEntity(userId = "u_qna", dietaryPattern = "Vegetarian"),
+            languageCode = "en"
+        )
+
+        assertTrue(result.isFailure)
+        assertFalse(result.exceptionOrNull()?.message.orEmpty().contains("Moong Dal Khichdi"))
+    }
+
+    @Test
+    fun testAppCheckInvalidTokenOnPhysicalDeviceAnswersSpecificQuestionWithoutError() = kotlinx.coroutines.runBlocking {
+        val appCheckFailingProvider = object : com.example.domain.ai.AiProvider {
+            override suspend fun proposeFoodFit(request: com.example.domain.ai.AiFoodFitRequest) =
+                Result.failure<com.example.domain.ai.AiFoodFitProposal>(Exception("Firebase App Check token is invalid."))
+
+            override suspend fun proposeRecipes(promptContext: String, count: Int) =
+                Result.failure<List<com.example.domain.ai.AiRecipeProposal>>(Exception("Firebase App Check token is invalid."))
+
+            override suspend fun sendConversationalMessage(
+                history: List<com.example.domain.ai.ChatMessage>,
+                prompt: String,
+                context: String
+            ) = Result.failure<String>(Exception("Firebase App Check token is invalid."))
+        }
+
+        val orchestrator = com.example.domain.ai.AiOrchestrator(
+            context = null,
+            firebaseProvider = appCheckFailingProvider,
+            directProvider = appCheckFailingProvider
+        )
+        val profile = UserProfileEntity(userId = "u_pasta", dietaryPattern = "Vegetarian")
+
+        val voiceRes = orchestrator.voiceChatGeneral(
+            history = emptyList(),
+            query = "give me a simple white sauce pasta recipe",
+            profile = profile,
+            languageCode = "en"
+        )
+        assertTrue(voiceRes.isSuccess)
+        val voiceText = voiceRes.getOrThrow()
+        assertTrue(voiceText.contains("white sauce pasta", ignoreCase = true))
+        assertFalse(voiceText.contains("Moong Dal Khichdi", ignoreCase = true))
+
+        val chatRes = orchestrator.sendConversationalQuery(
+            history = emptyList(),
+            query = "give me a simple white sauce pasta recipe",
+            profile = profile,
+            languageCode = "en"
+        )
+        assertTrue(chatRes.isSuccess)
+        assertTrue(chatRes.getOrThrow().contains("white sauce pasta", ignoreCase = true))
+    }
 }
+
 
 
 

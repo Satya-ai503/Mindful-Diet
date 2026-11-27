@@ -2,6 +2,7 @@ package com.example.util
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Resources
 import android.util.Log
 import androidx.core.content.edit
 import com.example.BuildConfig
@@ -19,14 +20,22 @@ private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_S
 
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
-        FirebaseInitializer.ensureInitialized(context)
+        val appContext = context.applicationContext ?: context
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            FirebaseApp.initializeApp(appContext)
+        }
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            FirebaseInitializer.ensureInitialized(appContext)
+        }
 
         if (BuildConfig.DEBUG) {
             val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
 
             if (!debugToken.isNullOrEmpty()) {
                 val persistenceKey = FirebaseApp.getInstance().persistenceKey
-                val prefs = context.getSharedPreferences(
+                val prefs = appContext.getSharedPreferences(
                     "$DEBUG_STORE_PREFIX$persistenceKey",
                     Context.MODE_PRIVATE
                 )
@@ -45,13 +54,18 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             )
             Log.d(TAG, "DebugAppCheckProviderFactory installed.")
         } else {
-            val siteKey = context.getString(R.string.recaptcha_site_key)
+            val siteKey = try {
+                appContext.getString(R.string.recaptcha_site_key)
+            } catch (_: Resources.NotFoundException) {
+                ""
+            }
             if (siteKey.isNotBlank()) {
                 FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                     RecaptchaAppCheckProviderFactory.getInstance(siteKey)
                 )
+                Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
             } else {
-                Log.e(TAG, "recaptcha_site_key resource string is blank.")
+                Log.e(TAG, "recaptcha_site_key resource string is blank or missing.")
             }
         }
     } catch (e: Exception) {
