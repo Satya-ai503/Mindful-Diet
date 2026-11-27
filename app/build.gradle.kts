@@ -1,5 +1,31 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 
+val kspAwtTeardownHandler = Thread.UncaughtExceptionHandler { thread, throwable ->
+  val isBenignKspAwtTeardown =
+    thread.name.startsWith("AWT-EventQueue") &&
+      throwable is NullPointerException &&
+      throwable.stackTrace.any { it.className.startsWith("ksp.com.intellij.") }
+  if (!isBenignKspAwtTeardown) {
+    System.err.print("Exception in thread \"${thread.name}\" ")
+    throwable.printStackTrace(System.err)
+  }
+}
+
+Thread.setDefaultUncaughtExceptionHandler(kspAwtTeardownHandler)
+
+tasks.matching { it.name.startsWith("ksp") }.configureEach {
+  val handler = kspAwtTeardownHandler
+  doFirst {
+    Thread.setDefaultUncaughtExceptionHandler(handler)
+  }
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+  compilerOptions {
+    allWarningsAsErrors.set(true)
+  }
+}
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)

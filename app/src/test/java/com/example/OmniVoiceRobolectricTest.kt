@@ -172,5 +172,59 @@ class OmniVoiceRobolectricTest {
         assertEquals(1, viewModel.omniVoiceState.value.messages.size)
         viewModel.closeOmniVoice()
     }
+
+    @Test
+    fun generalOmniVoiceSetsGeneralModeAndDoesNotForceDefaultRecipeInContext() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = MainViewModel(app)
+
+        viewModel.setLanguage(AppLanguage.ENGLISH)
+        viewModel.openGeneralOmniVoice(startListeningImmediately = false)
+
+        val state = viewModel.omniVoiceState.value
+        assertEquals(true, state.isGeneralMode)
+        assertNotNull(state.activeRecipe)
+
+        val profile = UserProfileEntity(userId = "u_gen", dietaryPattern = "Jain", allergies = "Peanuts")
+        val generalContext = viewModel.aiOrchestrator.buildGeneralVoiceContext(profile, "en")
+        assertEquals(true, generalContext.contains("GENERAL NUTRITION & CULINARY Q&A"))
+        assertEquals(true, generalContext.contains("Jain"))
+        assertEquals(true, generalContext.contains("Peanuts"))
+        assertFalse(generalContext.contains("Moong Dal Khichdi"))
+        viewModel.closeOmniVoice()
+    }
+
+    @Test
+    fun conversationalQueryReturnsFailureInsteadOfUnrelatedDefaultRecipeWhenCloudFails() = kotlinx.coroutines.runBlocking {
+        val failingProvider = object : com.example.domain.ai.AiProvider {
+            override suspend fun proposeFoodFit(request: com.example.domain.ai.AiFoodFitRequest) =
+                Result.failure<com.example.domain.ai.AiFoodFitProposal>(Exception("Network unavailable"))
+
+            override suspend fun proposeRecipes(promptContext: String, count: Int) =
+                Result.failure<List<com.example.domain.ai.AiRecipeProposal>>(Exception("Network unavailable"))
+
+            override suspend fun sendConversationalMessage(
+                history: List<com.example.domain.ai.ChatMessage>,
+                prompt: String,
+                context: String
+            ) = Result.failure<String>(Exception("Network unavailable"))
+        }
+
+        val orchestrator = com.example.domain.ai.AiOrchestrator(
+            context = null,
+            firebaseProvider = failingProvider,
+            directProvider = failingProvider
+        )
+
+        val result = orchestrator.sendConversationalQuery(
+            history = emptyList(),
+            query = "How much protein is in paneer?",
+            profile = UserProfileEntity(userId = "u_qna", dietaryPattern = "Vegetarian"),
+            languageCode = "en"
+        )
+
+        assertEquals(true, result.isFailure)
+        assertFalse(result.exceptionOrNull()?.message.orEmpty().contains("Moong Dal Khichdi"))
+    }
 }
 

@@ -7,4 +7,7 @@
 
     <!-- Third-party Firebase transitive jars (grpc-core, ktor-utils-jvm) reference optional JVM packages -->
     <issue id="InvalidPackage" severity="ignore" />
+
+    <!-- Launcher icons in mipmap-* are kept as PNG for AAB Play Store icon extraction -->
+    <issue id="ConvertToWebp" severity="ignore" />
 </lint>

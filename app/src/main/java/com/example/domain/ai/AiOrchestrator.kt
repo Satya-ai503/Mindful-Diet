@@ -16,9 +16,6 @@ class AiOrchestrator(
     companion object {
         private const val TAG = "AiOrchestrator"
 
-        @Volatile
-        var cloudVoiceUnavailable = false
-
         /**
          * Converts a local [RecipeEntity] into a [ValidatedRecipe] with parsed ingredients,
          * cookware, instructions, substitutions, and ICMR nutrition so Omni Voice Chef can
@@ -544,11 +541,19 @@ class AiOrchestrator(
         languageCode: String = "en"
     ): Result<String> {
         val context = buildString {
+            appendLine(
+                if (languageCode.equals("hi", ignoreCase = true)) {
+                    "Preferred Response Language: Hindi (हिन्दी). Answer the user's question directly in natural Hindi."
+                } else {
+                    "Preferred Response Language: English. Answer the user's question directly, specifically, and concisely."
+                }
+            )
             if (profile != null) {
                 appendLine("Diet: ${profile.dietaryPattern}")
                 if (profile.allergies.isNotBlank()) appendLine("Allergies: ${profile.allergies}")
                 if (profile.exclusions.isNotBlank()) appendLine("Exclusions: ${profile.exclusions}")
                 if (profile.regionalPreferences.isNotBlank()) appendLine("Regional Preferences: ${profile.regionalPreferences}")
+                if (profile.goals.isNotBlank()) appendLine("Wellness Goals: ${profile.goals}")
                 if (profile.confirmedPantry.isNotBlank()) appendLine("Pantry: ${profile.confirmedPantry}")
             }
         }
@@ -559,26 +564,18 @@ class AiOrchestrator(
         }
 
         val fbError = fbResult.exceptionOrNull()
-        Log.w(TAG, "Firebase AI Chat failed: ${fbError?.message}. Falling back to direct Gemini API key...", fbError)
+        Log.w(TAG, "Firebase AI Chat failed: ${fbError?.message}", fbError)
 
-        val directResult = directProvider.sendConversationalMessage(history, query, context)
-        if (directResult.isSuccess) {
-            return directResult
+        val hasCustomRestKey = GeminiApiKeyManager.getEffectiveApiKey(this.context).startsWith("AIza")
+        val directResult = if (hasCustomRestKey) {
+            directProvider.sendConversationalMessage(history, query, context).also { res ->
+                if (res.isSuccess) return res
+            }
+        } else {
+            null
         }
 
-        val defaultRecipe = buildDeterministicPersonalizedRecipes(profile = profile).firstOrNull()
-        if (defaultRecipe != null) {
-            return Result.success(
-                buildRecipeGroundedChefFallback(
-                    recipe = defaultRecipe,
-                    query = query,
-                    profile = profile,
-                    languageCode = languageCode
-                )
-            )
-        }
-
-        val directError = directResult.exceptionOrNull()
+        val directError = directResult?.exceptionOrNull()
         val message = formatDualFailureMessage(fbError, directError)
         return Result.failure(Exception(message, directError ?: fbError))
     }
@@ -685,9 +682,83 @@ class AiOrchestrator(
         }
     }
 
+    fun buildGeneralVoiceContext(
+        profile: UserProfileEntity?,
+        languageCode: String = "en"
+    ): String {
+        return buildString {
+            appendLine("=== MINDFUL VOICE AI CONTEXT (GENERAL NUTRITION & CULINARY Q&A) ===")
+            appendLine("Answer the user's spoken or typed question directly, accurately, and specifically.")
+            if (profile != null) {
+                appendLine("Dietary Pattern: ${profile.dietaryPattern}")
+                if (profile.allergies.isNotBlank()) {
+                    appendLine("DECLARED ALLERGENS (STRICTLY FORBIDDEN): ${profile.allergies}")
+                }
+                if (profile.exclusions.isNotBlank()) {
+                    appendLine("Excluded Ingredients: ${profile.exclusions}")
+                }
+                if (profile.regionalPreferences.isNotBlank()) {
+                    appendLine("Regional Preferences: ${profile.regionalPreferences}")
+                }
+                appendLine("Preferred Spice Level: ${profile.spiceLevel}")
+                if (profile.goals.isNotBlank()) {
+                    appendLine("Wellness Goals: ${profile.goals}")
+                }
+                if (profile.confirmedPantry.isNotBlank()) {
+                    appendLine("Available Pantry: ${profile.confirmedPantry}")
+                }
+            }
+            appendLine()
+            appendLine("=== VOICE RESPONSE GUIDELINES ===")
+            if (languageCode.lowercase() == "hi") {
+                appendLine("Respond directly to the user's question in warm, conversational Hindi (हिन्दी). Keep the response clear and concise (2 to 4 spoken sentences) so it sounds natural when read aloud. Do NOT use markdown bullets, asterisks, or hashtags.")
+            } else {
+                appendLine("Respond directly to the user's question in warm, conversational English. Keep the response clear and concise (2 to 4 spoken sentences) so it sounds natural when read aloud. Do NOT use markdown bullets, asterisks, or hashtags.")
+            }
+        }
+    }
+
     /**
-     * Executes interactive Mindful Voice AI chat with the Mindful Chef grounded in a specific recipe.
-     * Uses a tight response budget so voice replies begin speaking with near-zero delay.
+     * Executes general Mindful Voice AI Q&A without forcing answers to be about a specific recipe.
+     */
+    suspend fun voiceChatGeneral(
+        history: List<ChatMessage>,
+        query: String,
+        profile: UserProfileEntity?,
+        languageCode: String = "en"
+    ): Result<String> {
+        val generalContext = buildGeneralVoiceContext(profile, languageCode)
+        val fbResult = try {
+            kotlinx.coroutines.withTimeout(45_000L) {
+                firebaseProvider.sendConversationalMessage(history, query, generalContext)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            if (e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+            Result.failure(e)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+
+        val rawResult = if (fbResult.isSuccess) {
+            fbResult
+        } else {
+            val hasCustomRestKey = GeminiApiKeyManager.getEffectiveApiKey(context).startsWith("AIza")
+            if (hasCustomRestKey) {
+                directProvider.sendConversationalMessage(history, query, generalContext)
+            } else {
+                fbResult
+            }
+        }
+
+        return rawResult.map { reply ->
+            reply.replace(Regex("[*#_`~]+"), "")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        }
+    }
+
+    /**
+     * Executes interactive Mindful Voice AI chat grounded in a specific [recipe].
      */
     suspend fun voiceChatWithChef(
         recipe: ValidatedRecipe,
@@ -698,42 +769,29 @@ class AiOrchestrator(
     ): Result<String> {
         val recipeContext = buildRecipeVoiceContext(recipe, profile, languageCode)
 
-        val fbResult = if (cloudVoiceUnavailable) {
-            null
-        } else {
-            kotlinx.coroutines.withTimeoutOrNull(1_600L) {
+        val fbResult = try {
+            kotlinx.coroutines.withTimeout(45_000L) {
                 firebaseProvider.sendConversationalMessage(history, query, recipeContext)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            if (e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+            Result.failure(e)
+        } catch (e: Exception) {
+            Result.failure(e)
         }
-        val rawResult = if (fbResult != null && fbResult.isSuccess) {
+
+        val rawResult = if (fbResult.isSuccess) {
             fbResult
         } else {
-            cloudVoiceUnavailable = true
             val hasCustomRestKey = GeminiApiKeyManager.getEffectiveApiKey(context).startsWith("AIza")
-            val directResult = if (hasCustomRestKey) {
-                kotlinx.coroutines.withTimeoutOrNull(1_600L) {
-                    directProvider.sendConversationalMessage(history, query, recipeContext)
-                }
+            if (hasCustomRestKey) {
+                directProvider.sendConversationalMessage(history, query, recipeContext)
             } else {
-                null
-            }
-
-            if (directResult != null && directResult.isSuccess) {
-                directResult
-            } else {
-                Result.success(
-                    buildRecipeGroundedChefFallback(
-                        recipe = recipe,
-                        query = query,
-                        profile = profile,
-                        languageCode = languageCode
-                    )
-                )
+                fbResult
             }
         }
 
         return rawResult.map { reply ->
-            // Clean markdown symbols for natural voice synthesis and clean display
             reply.replace(Regex("[*#_`~]+"), "")
                 .replace(Regex("\\s+"), " ")
                 .trim()

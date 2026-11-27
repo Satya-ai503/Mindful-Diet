@@ -114,14 +114,19 @@ class DirectGeminiApiProvider(
             )
         }
 
+        val cleanedHistory = history
+            .dropLastWhile { it.isFromUser && it.text.trim() == prompt.trim() }
+            .takeLast(8)
+
         val chatPrompt = buildString {
-            appendLine("System: You are the NutriBites Master Chef and Ayurvedic Nutritionist.")
+            appendLine("System: You are the NutriBites Chef and Ayurvedic Nutritionist.")
+            appendLine("CRITICAL RULE: Directly and specifically answer the User's latest question below.")
             appendLine("Provide concise, grounded, practical advice tailored to the user profile below:")
             appendLine(context)
-            appendLine("Rules: Never make medical claims; focus on authentic Indian cooking methods, Ayurvedic digestive properties (Vata/Pitta/Kapha), and compliant ingredient substitutions.")
+            appendLine("Rules: Never make medical claims; focus on authentic Indian cooking methods, Ayurvedic digestive properties (Vata/Pitta/Kapha), nutrition balance, and compliant ingredient substitutions.")
             appendLine()
             appendLine("Recent Conversation:")
-            history.takeLast(6).forEach { msg ->
+            cleanedHistory.forEach { msg ->
                 val speaker = if (msg.isFromUser) "User" else "Mindful Chef"
                 appendLine("$speaker: ${msg.text}")
             }
@@ -175,9 +180,10 @@ class DirectGeminiApiProvider(
         apiKey: String
     ): String {
         val modelsToTry = listOf(
-            GeminiConfigService.PRIMARY_MODEL,            // gemini-4-argon (Primary)
-            GeminiConfigService.FALLBACK_MODEL,           // gemini-3.8-flash (Backup 1)
-            GeminiConfigService.SECONDARY_FALLBACK_MODEL  // gemini-4-hydrogen (Backup 2)
+            GeminiConfigService.FALLBACK_MODEL,           // gemini-3.8-flash (fast default)
+            "gemini-3.5-flash-lite",                      // gemini-3.5-flash-lite
+            GeminiConfigService.PRIMARY_MODEL,            // gemini-4-argon
+            GeminiConfigService.SECONDARY_FALLBACK_MODEL  // gemini-4-hydrogen
         )
 
         var lastException: Exception? = null

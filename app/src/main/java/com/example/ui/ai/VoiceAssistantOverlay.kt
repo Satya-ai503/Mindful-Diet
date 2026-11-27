@@ -96,9 +96,10 @@ fun VoiceAssistantOverlay(
     val context = LocalContext.current
 
     val omniState by viewModel.omniVoiceState.collectAsStateWithLifecycle()
-    if (omniState.activeRecipe == null) return
+    if (omniState.activeRecipe == null && !omniState.isGeneralMode) return
 
     val isListening by viewModel.voiceAssistantManager.isListening.collectAsStateWithLifecycle()
+    val isTranscribing by viewModel.voiceAssistantManager.isTranscribing.collectAsStateWithLifecycle()
     val isSpeaking by viewModel.voiceAssistantManager.isSpeaking.collectAsStateWithLifecycle()
     val partialTranscript by viewModel.voiceAssistantManager.partialTranscript.collectAsStateWithLifecycle()
     val audioLevel by viewModel.voiceAssistantManager.audioLevel.collectAsStateWithLifecycle()
@@ -217,6 +218,7 @@ fun VoiceAssistantOverlay(
                     // Voice Hub
                     OmniVoiceWaveformHub(
                         isListening = isListening,
+                        isTranscribing = isTranscribing,
                         isSpeaking = isSpeaking,
                         isThinking = omniState.isThinking,
                         audioLevel = audioLevel,
@@ -391,11 +393,19 @@ fun VoiceAssistantOverlay(
                     }
 
                     // Quick Prompts
-                    val quickPrompts = listOf(
-                        strings.omniVoiceQuickSub,
-                        strings.omniVoiceQuickAyurveda,
-                        strings.omniVoiceQuickStepTip
-                    )
+                    val quickPrompts = if (omniState.isGeneralMode) {
+                        listOf(
+                            strings.promptQuickDinner,
+                            strings.promptPaneerSub,
+                            strings.promptJainTips
+                        )
+                    } else {
+                        listOf(
+                            strings.omniVoiceQuickSub,
+                            strings.omniVoiceQuickAyurveda,
+                            strings.omniVoiceQuickStepTip
+                        )
+                    }
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = PaddingValues(horizontal = 2.dp),
@@ -469,6 +479,7 @@ fun VoiceAssistantOverlay(
 @Composable
 private fun OmniVoiceWaveformHub(
     isListening: Boolean,
+    isTranscribing: Boolean,
     isSpeaking: Boolean,
     isThinking: Boolean,
     audioLevel: Float,
@@ -479,6 +490,8 @@ private fun OmniVoiceWaveformHub(
     hasSpokenReply: Boolean
 ) {
     val strings = LocalAppStrings.current
+    val isHindi = strings.language == com.example.ui.i18n.AppLanguage.HINDI
+    val transcribingLabel = if (isHindi) "आपकी आवाज़ समझी जा रही है..." else "Interpreting your voice..."
     val infiniteTransition = rememberInfiniteTransition(label = "omni_voice_pulse")
     val pulsePhase by infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -514,11 +527,11 @@ private fun OmniVoiceWaveformHub(
                     .scale(micScale)
                     .clip(CircleShape)
                     .background(if (isListening) Color(0xFFD32F2F) else MaterialTheme.colorScheme.primary)
-                    .clickable { onMicClick() }
+                    .clickable(enabled = !isTranscribing && !isThinking) { onMicClick() }
                     .testTag("btn_omni_voice_mic"),
                 contentAlignment = Alignment.Center
             ) {
-                if (isThinking) {
+                if (isThinking || isTranscribing) {
                     CircularProgressIndicator(
                         color = MaterialTheme.colorScheme.onPrimary,
                         strokeWidth = 2.5.dp,
@@ -553,7 +566,7 @@ private fun OmniVoiceWaveformHub(
                                 val wave = ((sin(pulsePhase * 1.4f + i * 0.9f) + 1f) / 2f)
                                 (0.25f + wave * 0.75f).coerceIn(0.2f, 1f)
                             }
-                            isThinking -> {
+                            isThinking || isTranscribing -> {
                                 val wave = ((sin(pulsePhase + i * 0.6f) + 1f) / 2f)
                                 (0.2f + wave * 0.4f).coerceIn(0.2f, 0.6f)
                             }
@@ -577,6 +590,7 @@ private fun OmniVoiceWaveformHub(
 
                 Text(
                     text = when {
+                        isTranscribing -> transcribingLabel
                         isListening && partialTranscript.isNotBlank() -> "\"$partialTranscript\""
                         isListening -> strings.omniVoiceListening
                         isThinking -> strings.chefThinking
@@ -584,8 +598,8 @@ private fun OmniVoiceWaveformHub(
                         else -> strings.omniVoiceTapToSpeak
                     },
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isListening || isSpeaking) FontWeight.Bold else FontWeight.Medium,
-                    fontStyle = if (partialTranscript.isNotBlank()) FontStyle.Italic else FontStyle.Normal,
+                    fontWeight = if (isListening || isSpeaking || isTranscribing) FontWeight.Bold else FontWeight.Medium,
+                    fontStyle = if (isListening && partialTranscript.isNotBlank()) FontStyle.Italic else FontStyle.Normal,
                     color = if (isListening) Color(0xFFD32F2F) else MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -603,7 +617,7 @@ private fun OmniVoiceWaveformHub(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(strings.omniVoiceStopSpeaking, fontSize = 11.sp)
                 }
-            } else if (hasSpokenReply && !isListening && !isThinking) {
+            } else if (hasSpokenReply && !isListening && !isTranscribing && !isThinking) {
                 OutlinedButton(
                     onClick = onReplayLast,
                     shape = RoundedCornerShape(10.dp),

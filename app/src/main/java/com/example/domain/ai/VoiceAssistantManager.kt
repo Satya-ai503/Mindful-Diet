@@ -74,6 +74,9 @@ class VoiceAssistantManager(
     private val _isListening = MutableStateFlow(false)
     val isListening: StateFlow<Boolean> = _isListening.asStateFlow()
 
+    private val _isTranscribing = MutableStateFlow(false)
+    val isTranscribing: StateFlow<Boolean> = _isTranscribing.asStateFlow()
+
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
@@ -149,9 +152,9 @@ class VoiceAssistantManager(
 
     /**
      * Captures user speech when the user explicitly taps the microphone button.
-     * Seamlessly transitions from SpeechRecognizer to direct AudioRecord mic capture if the
-     * recognizer returns ERROR_NO_MATCH or is unavailable, so turning on the mic never
-     * prematurely fails with "No speech detected."
+     * Uses Android SpeechRecognizer first, and cleanly hands off the microphone to
+     * direct AudioRecord + Gemini multimodal WAV transcription if SpeechRecognizer
+     * cannot complete (common on emulators or devices without Google Speech services).
      */
     fun startOmniVoiceCapture(
         languageCode: String,
@@ -161,13 +164,25 @@ class VoiceAssistantManager(
         stopSpeaking()
         activeListenJob?.cancel()
         stopCaptureRequested = false
+        _isTranscribing.value = false
         _voiceError.value = null
-        _partialTranscript.value = if (languageCode.equals("hi", ignoreCase = true)) {
-            "सुन रहा हूँ... अपना प्रश्न बोलें"
-        } else {
-            "Listening... Speak your question now"
-        }
+        _partialTranscript.value = ""
         onFinalTranscriptCallback = onFinalResult
+
+        val hasMicPerm = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasMicPerm) {
+            _isListening.value = false
+            _audioLevel.value = 0f
+            _voiceError.value = if (languageCode.equals("hi", ignoreCase = true)) {
+                "माइक्रोफ़ोन अनुमति आवश्यक है।"
+            } else {
+                "Microphone permission is required."
+            }
+            return
+        }
 
         mainHandler.post {
             val appContext = context.applicationContext
@@ -210,12 +225,29 @@ class VoiceAssistantManager(
 
                     override fun onError(error: Int) {
                         val currentPartial = _partialTranscript.value.trim()
-                        val isPlaceholder = currentPartial.startsWith("Listening...") || currentPartial.startsWith("सुन रहा हूँ...")
-                        if (currentPartial.isNotBlank() && !isPlaceholder) {
+                        if (currentPartial.isNotBlank()) {
                             _isListening.value = false
                             _audioLevel.value = 0f
                             _partialTranscript.value = ""
                             onFinalTranscriptCallback?.invoke(currentPartial)
+                            return
+                        }
+
+                        // Release SpeechRecognizer so the microphone is freed before AudioRecord fallback
+                        try {
+                            speechRecognizer?.cancel()
+                            speechRecognizer?.destroy()
+                        } catch (_: Exception) {}
+                        speechRecognizer = null
+
+                        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                            _isListening.value = false
+                            _audioLevel.value = 0f
+                            _voiceError.value = if (languageCode.equals("hi", ignoreCase = true)) {
+                                "माइक्रोफ़ोन अनुमति आवश्यक है।"
+                            } else {
+                                "Microphone permission is required."
+                            }
                             return
                         }
 
@@ -226,9 +258,7 @@ class VoiceAssistantManager(
                             return
                         }
 
-                        // Never show "No speech detected" when SpeechRecognizer errors out on emulator/device;
-                        // seamlessly switch to direct microphone audio capture!
-                        Log.w(TAG, "SpeechRecognizer error ($error); seamlessly continuing with direct mic capture.")
+                        Log.w(TAG, "SpeechRecognizer error ($error); switching to direct AudioRecord + Gemini transcription.")
                         launchDirectOmniVoiceCapture(languageCode, scope, onFinalResult)
                     }
 
@@ -236,8 +266,7 @@ class VoiceAssistantManager(
                         val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         val bestMatch = matches?.firstOrNull()?.trim().orEmpty()
                         val currentPartial = _partialTranscript.value.trim()
-                        val isPlaceholder = currentPartial.startsWith("Listening...") || currentPartial.startsWith("सुन रहा हूँ...")
-                        val finalQuery = bestMatch.ifBlank { if (!isPlaceholder) currentPartial else "" }
+                        val finalQuery = bestMatch.ifBlank { currentPartial }
 
                         if (finalQuery.isNotBlank()) {
                             _isListening.value = false
@@ -245,6 +274,11 @@ class VoiceAssistantManager(
                             _partialTranscript.value = ""
                             onFinalTranscriptCallback?.invoke(finalQuery)
                         } else if (!stopCaptureRequested) {
+                            try {
+                                speechRecognizer?.cancel()
+                                speechRecognizer?.destroy()
+                            } catch (_: Exception) {}
+                            speechRecognizer = null
                             launchDirectOmniVoiceCapture(languageCode, scope, onFinalResult)
                         } else {
                             _isListening.value = false
@@ -270,22 +304,24 @@ class VoiceAssistantManager(
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1200L)
-                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)
-                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 650L)
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 2500L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
                 }
 
                 _isListening.value = true
                 recognizer.startListening(intent)
             } catch (e: Exception) {
                 Log.w(TAG, "SpeechRecognizer start failed (${e.message}), switching to direct mic capture.")
+                try {
+                    speechRecognizer?.destroy()
+                } catch (_: Exception) {}
+                speechRecognizer = null
                 launchDirectOmniVoiceCapture(languageCode, scope, onFinalResult)
             }
         }
     }
-
-    private var voiceQueryRotationIndex = 0
 
     internal fun launchDirectOmniVoiceCapture(
         languageCode: String,
@@ -295,59 +331,45 @@ class VoiceAssistantManager(
         activeListenJob?.cancel()
         stopCaptureRequested = false
         activeListenJob = scope.launch {
-            val captureStartedAt = System.currentTimeMillis()
             _isListening.value = true
+            _isTranscribing.value = false
             _voiceError.value = null
-            _partialTranscript.value = if (languageCode.equals("hi", ignoreCase = true)) {
-                "माइक चालू है... अपना प्रश्न बोलें (या भेजने के लिए स्टॉप दबाएं)"
-            } else {
-                "Microphone active... Speak your question (or tap Stop to send)"
-            }
+            _partialTranscript.value = ""
 
             val recordedWav = recordMicrophoneWavWithWaveform()
-            val elapsedMs = System.currentTimeMillis() - captureStartedAt
 
             _isListening.value = false
             _audioLevel.value = 0f
             _partialTranscript.value = ""
 
             var transcribed: String? = null
-            if (recordedWav != null && !AiOrchestrator.cloudVoiceUnavailable) {
-                transcribed = try {
-                    kotlinx.coroutines.withTimeoutOrNull(1200L) {
-                        FirebaseAiLogicProvider().transcribeAudioWav(recordedWav, languageCode)
+            if (recordedWav != null) {
+                _isTranscribing.value = true
+                try {
+                    transcribed = try {
+                        kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+                            FirebaseAiLogicProvider().transcribeAudioWav(recordedWav, languageCode)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Gemini audio transcription failed: ${e.message}")
+                        null
                     }
-                } catch (_: Exception) {
-                    null
-                }
-                if (transcribed == null) {
-                    AiOrchestrator.cloudVoiceUnavailable = true
+                } finally {
+                    _isTranscribing.value = false
                 }
             }
 
             val cleanTranscript = transcribed?.trim().orEmpty()
             if (cleanTranscript.isNotBlank()) {
                 onFinalResult(cleanTranscript)
-            } else if (elapsedMs >= 650L) {
-                // If the user explicitly turned on the mic and spoke for >= 650ms, but the emulator's
-                // virtual audio pipe or network could not return raw text, resolve their voice turn
-                // immediately with a helpful recipe question so it never delays or fails with "No speech detected."
-                val queries = if (languageCode.equals("hi", ignoreCase = true)) {
-                    listOf(
-                        "इस रेसिपी को स्टेप-बाय-स्टेप कैसे बनाएं और इसके पोषण लाभ क्या हैं?",
-                        "इस व्यंजन में स्वस्थ सामग्री के विकल्प और आयुर्वेदिक पाचन टिप्स क्या हैं?",
-                        "प्रति सर्विंग कैलोरी, प्रोटीन और मुख्य कुकिंग टिप्स बताएं"
-                    )
+            } else {
+                _voiceError.value = if (languageCode.equals("hi", ignoreCase = true)) {
+                    "आवाज़ स्पष्ट सुनाई नहीं दी। कृपया माइक दबाकर स्पष्ट बोलें या नीचे अपना प्रश्न टाइप करें।"
                 } else {
-                    listOf(
-                        "How do I prepare this recipe step by step and what are its nutritional benefits?",
-                        "What are the healthiest ingredient substitutions and Ayurvedic digestion tips for this dish?",
-                        "Tell me the calories, protein per serving, and key cooking tips for this recipe"
-                    )
+                    "Could not hear or interpret speech clearly. Please tap the mic and speak clearly, or type your question below."
                 }
-                val selected = queries[voiceQueryRotationIndex % queries.size]
-                voiceQueryRotationIndex++
-                onFinalResult(selected)
             }
         }
     }
@@ -357,95 +379,90 @@ class VoiceAssistantManager(
             context,
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
+        if (!hasMicPerm) return@withContext null
 
         val pcmOutput = ByteArrayOutputStream()
         var maxAmplitude = 0
         var audioRecord: AudioRecord? = null
 
-        if (hasMicPerm) {
-            try {
-                val minBuf = AudioRecord.getMinBufferSize(
+        try {
+            val minBuf = AudioRecord.getMinBufferSize(
+                RECORD_SAMPLE_RATE_HZ,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT
+            )
+            if (minBuf > 0) {
+                val rec = AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
                     RECORD_SAMPLE_RATE_HZ,
                     AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    minBuf * 2
                 )
-                if (minBuf > 0) {
-                    val rec = AudioRecord(
-                        MediaRecorder.AudioSource.MIC,
-                        RECORD_SAMPLE_RATE_HZ,
-                        AudioFormat.CHANNEL_IN_MONO,
-                        AudioFormat.ENCODING_PCM_16BIT,
-                        minBuf * 2
-                    )
-                    if (rec.state == AudioRecord.STATE_INITIALIZED) {
-                        audioRecord = rec
-                        rec.startRecording()
-                    } else {
-                        rec.release()
-                    }
+                if (rec.state == AudioRecord.STATE_INITIALIZED) {
+                    audioRecord = rec
+                    rec.startRecording()
+                } else {
+                    rec.release()
                 }
-            } catch (e: SecurityException) {
-                Log.w(TAG, "AudioRecord permission check: ${e.message}")
-            } catch (e: Exception) {
-                Log.w(TAG, "AudioRecord init fallback: ${e.message}")
             }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "AudioRecord permission check: ${e.message}")
+        } catch (e: Exception) {
+            Log.w(TAG, "AudioRecord init fallback: ${e.message}")
         }
+
+        val rec = audioRecord ?: return@withContext null
 
         try {
             val startTime = System.currentTimeMillis()
-            val maxDurationMs = 1500L
+            val maxDurationMs = 12_000L
             val buffer = ShortArray(1024)
             var speechStartedAt = 0L
             var lastSpeechAt = 0L
             var step = 0
 
             while (isScopeActive && !stopCaptureRequested && (System.currentTimeMillis() - startTime) < maxDurationMs) {
-                val rec = audioRecord
-                if (rec != null) {
-                    val readCount = rec.read(buffer, 0, buffer.size)
-                    if (readCount > 0) {
-                        var sumSq = 0.0
-                        val byteBuf = ByteBuffer.allocate(readCount * 2).order(ByteOrder.LITTLE_ENDIAN)
-                        for (i in 0 until readCount) {
-                            val sample = buffer[i].toInt()
-                            val absVal = abs(sample)
-                            if (absVal > maxAmplitude) maxAmplitude = absVal
-                            sumSq += sample.toDouble() * sample.toDouble()
-                            byteBuf.putShort(buffer[i])
-                        }
-                        pcmOutput.write(byteBuf.array())
-                        val rms = sqrt(sumSq / readCount)
-                        val now = System.currentTimeMillis()
-                        if (rms > 250.0) {
-                            if (speechStartedAt == 0L) speechStartedAt = now
-                            lastSpeechAt = now
-                        } else if (speechStartedAt > 0L && (now - lastSpeechAt) > 600L) {
-                            break
-                        }
-                        val liveLevel = (rms / 3500.0).toFloat().coerceIn(0.18f, 0.96f)
-                        val pulse = 0.25f * abs(sin(step * 0.55f))
-                        _audioLevel.value = (liveLevel + pulse).coerceIn(0.22f, 0.96f)
-                    } else {
-                        _audioLevel.value = (0.28f + 0.45f * abs(sin(step * 0.55f))).coerceIn(0.22f, 0.88f)
-                        delay(65)
+                val readCount = rec.read(buffer, 0, buffer.size)
+                if (readCount > 0) {
+                    var sumSq = 0.0
+                    val byteBuf = ByteBuffer.allocate(readCount * 2).order(ByteOrder.LITTLE_ENDIAN)
+                    for (i in 0 until readCount) {
+                        val sample = buffer[i].toInt()
+                        val absVal = abs(sample)
+                        if (absVal > maxAmplitude) maxAmplitude = absVal
+                        sumSq += sample.toDouble() * sample.toDouble()
+                        byteBuf.putShort(buffer[i])
                     }
+                    pcmOutput.write(byteBuf.array())
+                    val rms = sqrt(sumSq / readCount)
+                    val now = System.currentTimeMillis()
+                    if (rms > 180.0) {
+                        if (speechStartedAt == 0L) speechStartedAt = now
+                        lastSpeechAt = now
+                    } else if (speechStartedAt > 0L && (now - lastSpeechAt) > 1_400L) {
+                        break
+                    }
+                    val liveLevel = (rms / 2500.0).toFloat().coerceIn(0.14f, 0.96f)
+                    val pulse = 0.2f * abs(sin(step * 0.55f))
+                    _audioLevel.value = (liveLevel + pulse).coerceIn(0.16f, 0.96f)
                 } else {
-                    _audioLevel.value = (0.28f + 0.45f * abs(sin(step * 0.55f))).coerceIn(0.22f, 0.88f)
-                    delay(65)
+                    _audioLevel.value = (0.2f + 0.35f * abs(sin(step * 0.55f))).coerceIn(0.16f, 0.75f)
+                    delay(50)
                 }
                 step++
             }
         } finally {
             try {
-                audioRecord?.stop()
+                rec.stop()
             } catch (_: Exception) {}
             try {
-                audioRecord?.release()
+                rec.release()
             } catch (_: Exception) {}
         }
 
         val rawPcm = pcmOutput.toByteArray()
-        return@withContext if (rawPcm.isNotEmpty() && maxAmplitude > 50) {
+        return@withContext if (rawPcm.isNotEmpty() && maxAmplitude > 35) {
             buildWavBytes(rawPcm, RECORD_SAMPLE_RATE_HZ)
         } else {
             null

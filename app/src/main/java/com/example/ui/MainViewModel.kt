@@ -67,6 +67,7 @@ data class AiChatUiState(
 
 data class OmniVoiceUiState(
     val activeRecipe: ValidatedRecipe? = null,
+    val isGeneralMode: Boolean = false,
     val messages: List<ChatMessage> = emptyList(),
     val isThinking: Boolean = false,
     val lastSpokenResponse: String? = null,
@@ -1364,8 +1365,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 trimmed
             }
 
+            val priorHistory = currentMessages.dropLast(1)
             val result = aiOrchestrator.sendConversationalQuery(
-                history = currentMessages,
+                history = priorHistory,
                 query = effectivePrompt,
                 profile = profile,
                 languageCode = langCode
@@ -1429,7 +1431,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ).firstOrNull()
             ?: return
 
-        openOmniVoiceForRecipe(existingRecipe, speakGreeting = false)
+        openOmniVoiceForRecipe(existingRecipe, speakGreeting = false, isGeneralMode = true)
         if (startListeningImmediately) {
             startOmniVoiceListening()
         }
@@ -1438,10 +1440,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openOmniVoiceForRecipeEntity(recipeEntity: RecipeEntity) {
         val profile = _currentUserProfile.value
         val validated = AiOrchestrator.convertRecipeEntityToValidatedRecipe(recipeEntity, profile)
-        openOmniVoiceForRecipe(validated, speakGreeting = false)
+        openOmniVoiceForRecipe(validated, speakGreeting = false, isGeneralMode = false)
     }
 
-    fun openOmniVoiceForRecipe(recipe: ValidatedRecipe, speakGreeting: Boolean = false) {
+    fun openOmniVoiceForRecipe(
+        recipe: ValidatedRecipe,
+        speakGreeting: Boolean = false,
+        isGeneralMode: Boolean = false
+    ) {
         val lang = _currentLanguage.value
         val strings = if (lang == AppLanguage.HINDI) com.example.ui.i18n.HindiStrings else com.example.ui.i18n.EnglishStrings
         val greeting = strings.omniVoiceWelcomeFmt
@@ -1450,6 +1456,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         voiceAssistantManager.clearError()
         _omniVoiceState.value = OmniVoiceUiState(
             activeRecipe = recipe,
+            isGeneralMode = isGeneralMode,
             messages = listOf(ChatMessage(isFromUser = false, text = greeting)),
             isThinking = false,
             lastSpokenResponse = greeting,
@@ -1462,17 +1469,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun sendOmniVoiceRecipeQuery(query: String, autoSpeak: Boolean = true) {
         val trimmed = query.trim()
-        val recipe = _omniVoiceState.value.activeRecipe ?: return
+        val currentState = _omniVoiceState.value
+        val recipe = currentState.activeRecipe
         if (trimmed.isBlank()) return
+        if (!currentState.isGeneralMode && recipe == null) return
 
         voiceAssistantManager.stopListening()
         voiceAssistantManager.stopSpeaking()
         voiceAssistantManager.clearError()
 
-        val updatedMessages = _omniVoiceState.value.messages.toMutableList().apply {
+        val priorHistory = currentState.messages
+        val updatedMessages = priorHistory.toMutableList().apply {
             add(ChatMessage(isFromUser = true, text = trimmed))
         }
-        _omniVoiceState.value = _omniVoiceState.value.copy(
+        _omniVoiceState.value = currentState.copy(
             messages = updatedMessages,
             isThinking = true,
             errorMessage = null
@@ -1481,13 +1491,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val profile = _currentUserProfile.value
             val langCode = _currentLanguage.value.code
-            val result = aiOrchestrator.voiceChatWithChef(
-                recipe = recipe,
-                history = updatedMessages,
-                query = trimmed,
-                profile = profile,
-                languageCode = langCode
-            )
+            val result = if (currentState.isGeneralMode || recipe == null) {
+                aiOrchestrator.voiceChatGeneral(
+                    history = priorHistory,
+                    query = trimmed,
+                    profile = profile,
+                    languageCode = langCode
+                )
+            } else {
+                aiOrchestrator.voiceChatWithChef(
+                    recipe = recipe,
+                    history = priorHistory,
+                    query = trimmed,
+                    profile = profile,
+                    languageCode = langCode
+                )
+            }
             result.fold(
                 onSuccess = { chefReply ->
                     val afterReply = _omniVoiceState.value.messages.toMutableList().apply {
@@ -1520,12 +1539,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun startOmniVoiceListening() {
         val lang = _currentLanguage.value
         _pendingVoiceTranscript.value = null
+        voiceAssistantManager.clearError()
+        _omniVoiceState.value = _omniVoiceState.value.copy(errorMessage = null)
         voiceAssistantManager.startOmniVoiceCapture(
             languageCode = lang.code,
             scope = viewModelScope
         ) { transcript ->
             // Mandatory transcript review & confirmation before sending — never auto-send raw speech!
-            _pendingVoiceTranscript.value = transcript.trim()
+            val cleaned = transcript.trim()
+            if (cleaned.isNotBlank()) {
+                _pendingVoiceTranscript.value = cleaned
+            }
         }
     }
 
