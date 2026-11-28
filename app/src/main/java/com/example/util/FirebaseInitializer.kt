@@ -2,9 +2,7 @@ package com.example.util
 
 import android.content.Context
 import android.util.Log
-import androidx.annotation.StringRes
 import com.example.BuildConfig
-import com.example.R
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 
@@ -19,10 +17,7 @@ object FirebaseInitializer {
     private const val FALLBACK_STORAGE_BUCKET = "blue-auth-a5l3nx.firebasestorage.app"
     private const val FALLBACK_WEB_CLIENT_ID = "658470376785-pkg01ttnt15pvfdfke1ms3f2q0j3dpne.apps.googleusercontent.com"
 
-    fun getWebClientId(context: Context): String {
-        val appContext = context.applicationContext ?: context
-        return getStringOrFallback(appContext, R.string.default_web_client_id, FALLBACK_WEB_CLIENT_ID)
-    }
+    fun getWebClientId(): String = FALLBACK_WEB_CLIENT_ID
 
     @Synchronized
     fun ensureInitialized(context: Context): FirebaseApp {
@@ -33,7 +28,7 @@ object FirebaseInitializer {
             return FirebaseApp.getInstance()
         }
 
-        // 2. Attempt default resource-based initialization
+        // 2. Attempt default resource-based initialization (reads google-services.json resources if present)
         try {
             val defaultApp = FirebaseApp.initializeApp(appContext)
             if (defaultApp != null) {
@@ -46,39 +41,24 @@ object FirebaseInitializer {
             Log.w(TAG, "Default initializeApp(context) threw: ${e.message}")
         }
 
-        // 3. Fallback to explicit options to guarantee initialization never fails
-        val appId = getStringOrFallback(appContext, R.string.google_app_id, FALLBACK_APP_ID)
-        val apiKey = getStringOrFallback(appContext, R.string.google_api_key, FALLBACK_API_KEY)
-        val projectId = getStringOrFallback(appContext, R.string.project_id, FALLBACK_PROJECT_ID)
-        val senderId = getStringOrFallback(appContext, R.string.gcm_defaultSenderId, FALLBACK_SENDER_ID)
-        val storageBucket = getStringOrFallback(appContext, R.string.google_storage_bucket, FALLBACK_STORAGE_BUCKET)
-
+        // 3. Fallback to explicit options when google-services.json resources are absent
         val options = FirebaseOptions.Builder()
-            .setApplicationId(appId)
-            .setApiKey(apiKey)
-            .setProjectId(projectId)
-            .setGcmSenderId(senderId)
-            .setStorageBucket(storageBucket)
+            .setApplicationId(FALLBACK_APP_ID)
+            .setApiKey(FALLBACK_API_KEY)
+            .setProjectId(FALLBACK_PROJECT_ID)
+            .setGcmSenderId(FALLBACK_SENDER_ID)
+            .setStorageBucket(FALLBACK_STORAGE_BUCKET)
             .build()
 
         return try {
             val explicitApp = FirebaseApp.initializeApp(appContext, options)
             if (BuildConfig.DEBUG) {
-                Log.i(TAG, "FirebaseApp successfully initialized with explicit options (projectId=$projectId)")
+                Log.i(TAG, "FirebaseApp successfully initialized with explicit options (projectId=$FALLBACK_PROJECT_ID)")
             }
             explicitApp
         } catch (e: Exception) {
             Log.e(TAG, "Explicit initializeApp threw, trying to get existing instance", e)
             FirebaseApp.getInstance()
-        }
-    }
-
-    private fun getStringOrFallback(context: Context, @StringRes resId: Int, fallback: String): String {
-        return try {
-            val str = context.getString(resId)
-            if (str.isNotBlank()) str else fallback
-        } catch (_: Exception) {
-            fallback
         }
     }
 }
