@@ -15,9 +15,6 @@ object FirebaseInitializer {
     private const val FALLBACK_PROJECT_ID = "blue-auth-a5l3nx"
     private const val FALLBACK_SENDER_ID = "658470376785"
     private const val FALLBACK_STORAGE_BUCKET = "blue-auth-a5l3nx.firebasestorage.app"
-    private const val FALLBACK_WEB_CLIENT_ID = "658470376785-pkg01ttnt15pvfdfke1ms3f2q0j3dpne.apps.googleusercontent.com"
-
-    fun getWebClientId(): String = FALLBACK_WEB_CLIENT_ID
 
     @Synchronized
     fun ensureInitialized(context: Context): FirebaseApp {

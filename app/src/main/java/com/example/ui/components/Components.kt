@@ -291,68 +291,6 @@ fun MacroPill(
     }
 }
 
-@Composable
-fun SimpleDailyBarChart(
-    data: List<Pair<String, Float>>,
-    target: Float?,
-    barColor: Color,
-    modifier: Modifier = Modifier,
-    unit: String = "kcal"
-) {
-    val strings = LocalAppStrings.current
-    if (data.isEmpty()) {
-        Box(
-            modifier = modifier,
-            contentAlignment = Alignment.Center
-        ) {
-            Text(if (strings.language == AppLanguage.HINDI) "अभी कोई रुझान रिकॉर्ड उपलब्ध नहीं है।" else "No trend records available yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        return
-    }
-
-    val maxVal = ((data.maxOfOrNull { it.second } ?: 100f).coerceAtLeast(target ?: 100f) * 1.15f).coerceAtLeast(50f)
-
-    Column(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
-        ) {
-            data.forEach { item ->
-                val ratio = (item.second / maxVal).coerceIn(0.04f, 1f)
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = if (item.second > 0) "${item.second.toInt()}" else "-",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.55f)
-                            .fillMaxHeight(ratio)
-                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                            .background(if (item.second > 0) barColor else barColor.copy(alpha = 0.2f))
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = item.first,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-        }
-    }
-}
-
 data class InteractiveBarPoint(
     val dateString: String,
     val label: String,

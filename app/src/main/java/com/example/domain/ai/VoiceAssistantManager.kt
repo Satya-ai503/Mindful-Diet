@@ -142,14 +142,6 @@ class VoiceAssistantManager(
         _voiceError.value = null
     }
 
-    fun isOmniVoiceReady(): Boolean {
-        return OmniVoiceApiKeyManager.isAssistantEnabled(context)
-    }
-
-    fun getOmniVoiceMaskedKey(): String {
-        return OmniVoiceApiKeyManager.getDisplayMaskedKey(context)
-    }
-
     /**
      * Captures user speech when the user explicitly taps the microphone button.
      * Uses Android SpeechRecognizer first, and cleanly hands off the microphone to

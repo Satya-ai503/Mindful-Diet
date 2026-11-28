@@ -18,6 +18,7 @@ import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.UserProfileChangeRequest
+import androidx.core.content.edit
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -57,9 +58,8 @@ class AuthRepository(
     }
 
     fun setActiveUserId(userId: String?) {
-        prefs.edit().apply {
+        prefs.edit {
             if (userId != null) putString(KEY_ACTIVE_USER_ID, userId) else remove(KEY_ACTIVE_USER_ID)
-            apply()
         }
     }
 
@@ -225,8 +225,14 @@ class AuthRepository(
     }
 
     suspend fun changePassword(userId: String, oldPass: String, newPass: String): Pair<Boolean, String> {
+        if (oldPass.isBlank()) {
+            return Pair(false, "Please enter your current password.")
+        }
         if (newPass.length < 8) {
             return Pair(false, "New password must be at least 8 characters.")
+        }
+        if (oldPass == newPass) {
+            return Pair(false, "New password must be different from your current password.")
         }
         return try {
             val currentUser = getFirebaseAuth().currentUser
