@@ -291,4 +291,86 @@ class DirectGeminiApiProvider(
         }
         return parts.getJSONObject(0).optString("text", "")
     }
+
+    /**
+     * Transcribes spoken WAV audio bytes using the direct Gemini REST API when a valid
+     * REST API key (starting with "AIza") is configured.
+     */
+    suspend fun transcribeAudioWav(wavBytes: ByteArray, languageCode: String): String? = withContext(Dispatchers.IO) {
+        if (wavBytes.size <= 44) return@withContext null
+        val apiKey = GeminiApiKeyManager.getEffectiveApiKey(context)
+        if (!apiKey.startsWith("AIza")) return@withContext null
+
+        val langHint = if (languageCode.equals("hi", ignoreCase = true)) {
+            "Hindi (Devanagari/Hinglish) or English"
+        } else {
+            "English or Hindi"
+        }
+        val promptText = "Listen carefully to this voice audio recording ($langHint). " +
+            "Transcribe verbatim ONLY the words spoken by the human speaker as a natural sentence or question. " +
+            "CRITICAL: Do NOT invent, guess, or substitute an unrelated question. " +
+            "If there is only silence, background noise, or no recognizable speech, return ONLY the exact token: SILENT"
+
+        val base64Audio = android.util.Base64.encodeToString(wavBytes, android.util.Base64.NO_WRAP)
+        val modelsToTry = listOf(
+            GeminiConfigService.FALLBACK_MODEL,
+            "gemini-3.5-flash-lite",
+            GeminiConfigService.PRIMARY_MODEL
+        ).distinct()
+
+        for (model in modelsToTry) {
+            val url = URL("$BASE_URL/$model:generateContent?key=$apiKey")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                val requestJson = JSONObject().apply {
+                    val partsArray = JSONArray().apply {
+                        put(
+                            JSONObject().put(
+                                "inlineData",
+                                JSONObject()
+                                    .put("mimeType", "audio/wav")
+                                    .put("data", base64Audio)
+                            )
+                        )
+                        put(JSONObject().put("text", promptText))
+                    }
+                    put("contents", JSONArray().put(JSONObject().put("parts", partsArray)))
+                    put("generationConfig", JSONObject().put("temperature", 0.0))
+                }
+
+                conn.outputStream.use { os ->
+                    os.write(requestJson.toString().toByteArray(Charsets.UTF_8))
+                    os.flush()
+                }
+
+                if (conn.responseCode in 200..299) {
+                    val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+                    val rawText = extractCandidateText(body).trim().trim('"').trim()
+                    if (rawText.isBlank() ||
+                        rawText.equals("SILENT", ignoreCase = true) ||
+                        rawText.contains("SILENT", ignoreCase = true)
+                    ) {
+                        return@withContext null
+                    }
+                    return@withContext rawText
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Direct Gemini audio transcription failed on $model: ${e.message}")
+            } finally {
+                try {
+                    conn.disconnect()
+                } catch (_: Exception) {}
+            }
+        }
+        null
+    }
 }

@@ -109,12 +109,40 @@ fun VoiceAssistantOverlay(
     var showPermissionMessage by remember { mutableStateOf(false) }
     var textFallbackInput by remember { mutableStateOf("") }
 
+    val systemSpeechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val matches = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+        val bestMatch = matches?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+        if (bestMatch.isNotBlank()) {
+            viewModel.onSystemVoiceTranscriptReceived(bestMatch)
+        }
+    }
+
+    val triggerVoiceCapture: () -> Unit = {
+        viewModel.startOmniVoiceListening(
+            activityContext = context,
+            onLaunchSystemRecognizer = { intent ->
+                if (intent.resolveActivity(context.packageManager) != null) {
+                    try {
+                        systemSpeechLauncher.launch(intent)
+                        true
+                    } catch (_: Exception) {
+                        false
+                    }
+                } else {
+                    false
+                }
+            }
+        )
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         showPermissionMessage = !granted
         if (granted) {
-            viewModel.startOmniVoiceListening()
+            triggerVoiceCapture()
         }
     }
 
@@ -233,7 +261,7 @@ fun VoiceAssistantOverlay(
                                 ) == PackageManager.PERMISSION_GRANTED
                                 if (granted) {
                                     showPermissionMessage = false
-                                    viewModel.startOmniVoiceListening()
+                                    triggerVoiceCapture()
                                 } else {
                                     permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 }
@@ -447,26 +475,29 @@ fun VoiceAssistantOverlay(
                                 .weight(1f)
                                 .testTag("input_omni_voice_text")
                         )
+                        val canSendFromBar = (textFallbackInput.isNotBlank() || !pendingTranscript.isNullOrBlank()) && !omniState.isThinking
                         IconButton(
                             onClick = {
                                 if (textFallbackInput.isNotBlank()) {
                                     viewModel.sendOmniVoiceRecipeQuery(textFallbackInput, autoSpeak = true)
                                     textFallbackInput = ""
+                                } else if (!pendingTranscript.isNullOrBlank()) {
+                                    viewModel.confirmAndSendPendingVoiceTranscript(autoSpeak = true)
                                 }
                             },
-                            enabled = textFallbackInput.isNotBlank() && !omniState.isThinking,
+                            enabled = canSendFromBar,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (textFallbackInput.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                                    if (canSendFromBar) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
                                 )
                                 .testTag("btn_send_omni_voice_text")
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Send,
                                 contentDescription = strings.sendBtn,
-                                tint = if (textFallbackInput.isNotBlank()) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = if (canSendFromBar) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

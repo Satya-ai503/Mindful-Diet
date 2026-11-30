@@ -1536,20 +1536,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _pendingVoiceTranscript = MutableStateFlow<String?>(null)
     val pendingVoiceTranscript: StateFlow<String?> = _pendingVoiceTranscript.asStateFlow()
 
-    fun startOmniVoiceListening() {
+    fun startOmniVoiceListening(
+        activityContext: android.content.Context? = null,
+        onLaunchSystemRecognizer: ((android.content.Intent) -> Boolean)? = null
+    ) {
         val lang = _currentLanguage.value
         _pendingVoiceTranscript.value = null
         voiceAssistantManager.clearError()
         _omniVoiceState.value = _omniVoiceState.value.copy(errorMessage = null)
         voiceAssistantManager.startOmniVoiceCapture(
             languageCode = lang.code,
-            scope = viewModelScope
+            scope = viewModelScope,
+            activityContext = activityContext,
+            onLaunchSystemRecognizer = onLaunchSystemRecognizer
         ) { transcript ->
-            // Mandatory transcript review & confirmation before sending — never auto-send raw speech!
-            val cleaned = transcript.trim()
-            if (cleaned.isNotBlank()) {
-                _pendingVoiceTranscript.value = cleaned
-            }
+            onSystemVoiceTranscriptReceived(transcript)
+        }
+    }
+
+    fun onSystemVoiceTranscriptReceived(transcript: String) {
+        val cleaned = transcript.trim()
+        if (cleaned.isNotBlank()) {
+            voiceAssistantManager.clearError()
+            _omniVoiceState.value = _omniVoiceState.value.copy(errorMessage = null)
+            _pendingVoiceTranscript.value = cleaned
         }
     }
 
