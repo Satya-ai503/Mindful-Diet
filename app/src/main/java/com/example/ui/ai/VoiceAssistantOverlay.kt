@@ -116,6 +116,8 @@ fun VoiceAssistantOverlay(
         val bestMatch = matches?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
         if (bestMatch.isNotBlank()) {
             viewModel.onSystemVoiceTranscriptReceived(bestMatch)
+        } else if (result.resultCode != android.app.Activity.RESULT_CANCELED) {
+            viewModel.onSystemVoiceCaptureFailed()
         }
     }
 
@@ -123,14 +125,12 @@ fun VoiceAssistantOverlay(
         viewModel.startOmniVoiceListening(
             activityContext = context,
             onLaunchSystemRecognizer = { intent ->
-                if (intent.resolveActivity(context.packageManager) != null) {
-                    try {
-                        systemSpeechLauncher.launch(intent)
-                        true
-                    } catch (_: Exception) {
-                        false
-                    }
-                } else {
+                try {
+                    systemSpeechLauncher.launch(intent)
+                    true
+                } catch (_: android.content.ActivityNotFoundException) {
+                    false
+                } catch (_: Exception) {
                     false
                 }
             }

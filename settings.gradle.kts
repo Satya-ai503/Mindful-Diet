@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "NutriBites"
+rootProject.name = "Ahar Kosh"
 
 include(":app")

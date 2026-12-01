@@ -1,6 +1,7 @@
 package com.example.domain.ai
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -9,10 +10,13 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.speech.RecognitionListener
+import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -71,6 +75,8 @@ class VoiceAssistantManager(
     private var activeListenJob: Job? = null
     @Volatile
     private var stopCaptureRequested = false
+    @Volatile
+    private var activeCaptureGeneration: Long = 0L
     private val _isListening = MutableStateFlow(false)
     val isListening: StateFlow<Boolean> = _isListening.asStateFlow()
 
@@ -150,6 +156,12 @@ class VoiceAssistantManager(
         return OmniVoiceApiKeyManager.getDisplayMaskedKey(context)
     }
 
+    private data class RecognizerAttempt(
+        val component: ComponentName? = null,
+        val useOnDevice: Boolean = false,
+        val useDeviceDefaultLocale: Boolean = false
+    )
+
     internal fun destroyActiveRecognizer() {
         try {
             speechRecognizer?.cancel()
@@ -176,6 +188,12 @@ class VoiceAssistantManager(
         }
     }
 
+    internal fun cleanLocaleTag(rawLocale: Locale): String {
+        val lang = rawLocale.language.takeIf { it.isNotBlank() } ?: "en"
+        val country = rawLocale.country.takeIf { it.isNotBlank() }
+        return if (country != null) "$lang-$country" else lang
+    }
+
     fun buildSystemSpeechIntent(
         languageCode: String,
         useDeviceDefaultLocale: Boolean = false
@@ -187,8 +205,12 @@ class VoiceAssistantManager(
                 val localeTag = if (isHindi) {
                     "hi-IN"
                 } else {
-                    val defaultTag = Locale.getDefault().toLanguageTag()
-                    if (defaultTag.startsWith("en", ignoreCase = true)) defaultTag else "en-IN"
+                    val sysLocale = Locale.getDefault()
+                    if (sysLocale.language.equals("en", ignoreCase = true)) {
+                        cleanLocaleTag(sysLocale)
+                    } else {
+                        "en-IN"
+                    }
                 }
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
@@ -196,11 +218,96 @@ class VoiceAssistantManager(
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 2_500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2_000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1_500L)
             putExtra(
                 RecognizerIntent.EXTRA_PROMPT,
                 if (isHindi) "माइंडफुल वॉइस एआई से अपना प्रश्न पूछें..." else "Speak your question for Mindful Voice AI..."
             )
         }
+    }
+
+    private fun resolveRecognitionComponents(recognizerContext: Context): List<ComponentName?> {
+        val googlePriority = listOf(
+            "com.google.android.tts",
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.as"
+        )
+        val installedServices = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                recognizerContext.packageManager.queryIntentServices(
+                    Intent(RecognitionService.SERVICE_INTERFACE),
+                    PackageManager.ResolveInfoFlags.of(0L)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                recognizerContext.packageManager.queryIntentServices(
+                    Intent(RecognitionService.SERVICE_INTERFACE),
+                    0
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+        val googleComponents = installedServices
+            .mapNotNull { info ->
+                val svc = info.serviceInfo ?: return@mapNotNull null
+                if (svc.packageName in googlePriority) {
+                    ComponentName(svc.packageName, svc.name)
+                } else {
+                    null
+                }
+            }
+            .sortedBy { comp ->
+                val idx = googlePriority.indexOf(comp.packageName)
+                if (idx >= 0) idx else Int.MAX_VALUE
+            }
+
+        val defaultServicePkg = try {
+            Settings.Secure.getString(recognizerContext.contentResolver, "voice_recognition_service")
+                ?.substringBefore('/')
+        } catch (_: Exception) {
+            null
+        }
+        val defaultIsGoogle = defaultServicePkg != null && defaultServicePkg in googlePriority
+
+        val ordered = linkedSetOf<ComponentName?>()
+        if (defaultIsGoogle) {
+            ordered.add(null)
+            ordered.addAll(googleComponents)
+        } else {
+            // On Samsung/Xiaomi/Vivo/Oppo devices, prefer Google's RecognitionService over OEM stubs first
+            ordered.addAll(googleComponents)
+            ordered.add(null)
+        }
+        return ordered.toList()
+    }
+
+    private fun buildAttemptQueue(recognizerContext: Context): List<RecognizerAttempt> {
+        val components = resolveRecognitionComponents(recognizerContext)
+        val primaryComponent = components.firstOrNull()
+        val secondaryComponent = components.getOrNull(1)
+        val queue = mutableListOf(
+            RecognizerAttempt(component = primaryComponent, useOnDevice = false, useDeviceDefaultLocale = false)
+        )
+        if (components.size > 1) {
+            queue.add(
+                RecognizerAttempt(component = secondaryComponent, useOnDevice = false, useDeviceDefaultLocale = false)
+            )
+        }
+        queue.add(
+            RecognizerAttempt(component = primaryComponent, useOnDevice = false, useDeviceDefaultLocale = true)
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(recognizerContext)
+        ) {
+            queue.add(
+                RecognizerAttempt(component = null, useOnDevice = true, useDeviceDefaultLocale = true)
+            )
+        }
+        return queue.distinct()
     }
 
     private fun hasCloudAudioTranscriptionCapability(): Boolean {
@@ -211,12 +318,13 @@ class VoiceAssistantManager(
 
     /**
      * Captures user speech when the user explicitly taps the microphone button.
-     * 1. Uses Android SpeechRecognizer with Activity context, live UNSTABLE_TEXT + RESULTS_RECOGNITION
-     *    extraction, and automatic default-locale retry.
-     * 2. On physical devices where background RecognitionService binding fails and cloud App Check is
-     *    unconfigured, seamlessly launches the native Android RecognizerIntent.ACTION_RECOGNIZE_SPEECH dialog.
-     * 3. On emulators or cloud-configured devices, falls back to direct AudioRecord + Gemini multimodal WAV
-     *    transcription (FirebaseAiLogicProvider + DirectGeminiApiProvider).
+     * 1. Discovers installed Google/system RecognitionServices (bypassing problematic OEM defaults
+     *    across Samsung, Xiaomi, Vivo, Oppo, etc.), applies realistic silence tolerances, and retries
+     *    across secondary services, device-default locale, and API 31+ on-device recognition.
+     * 2. If in-app background binding fails on a physical device, seamlessly launches the native Android
+     *    RecognizerIntent.ACTION_RECOGNIZE_SPEECH dialog sheet so the user can speak directly.
+     * 3. On emulators or devices without a system speech dialog where cloud AI is configured, captures
+     *    audio directly via AudioRecord + Gemini multimodal WAV transcription.
      */
     fun startOmniVoiceCapture(
         languageCode: String,
@@ -225,9 +333,11 @@ class VoiceAssistantManager(
         onLaunchSystemRecognizer: ((Intent) -> Boolean)? = null,
         onFinalResult: (String) -> Unit
     ) {
+        val wasSpeaking = _isSpeaking.value
         stopSpeaking()
         activeListenJob?.cancel()
         stopCaptureRequested = false
+        val captureGen = ++activeCaptureGeneration
         _isTranscribing.value = false
         _voiceError.value = null
         _partialTranscript.value = ""
@@ -248,28 +358,41 @@ class VoiceAssistantManager(
             return
         }
 
-        startInAppSpeechRecognizer(
-            languageCode = languageCode,
-            scope = scope,
-            activityContext = activityContext,
-            useDeviceDefaultLocale = false,
-            onLaunchSystemRecognizer = onLaunchSystemRecognizer,
-            onFinalResult = onFinalResult
-        )
+        val recognizerContext = activityContext ?: context.applicationContext ?: context
+        val attemptQueue = buildAttemptQueue(recognizerContext)
+        val startDelay = if (wasSpeaking) 90L else 0L
+        mainHandler.postDelayed({
+            if (captureGen == activeCaptureGeneration && !stopCaptureRequested) {
+                startInAppSpeechRecognizer(
+                    languageCode = languageCode,
+                    scope = scope,
+                    activityContext = activityContext,
+                    attempts = attemptQueue,
+                    attemptIndex = 0,
+                    captureGeneration = captureGen,
+                    onLaunchSystemRecognizer = onLaunchSystemRecognizer,
+                    onFinalResult = onFinalResult
+                )
+            }
+        }, startDelay)
     }
 
-    internal fun startInAppSpeechRecognizer(
+    private fun startInAppSpeechRecognizer(
         languageCode: String,
         scope: CoroutineScope,
         activityContext: Context?,
-        useDeviceDefaultLocale: Boolean,
+        attempts: List<RecognizerAttempt>,
+        attemptIndex: Int,
+        captureGeneration: Long,
         onLaunchSystemRecognizer: ((Intent) -> Boolean)?,
         onFinalResult: (String) -> Unit
     ) {
         mainHandler.post {
+            if (captureGeneration != activeCaptureGeneration) return@post
             destroyActiveRecognizer()
             val recognizerContext = activityContext ?: context.applicationContext ?: context
-            if (!SpeechRecognizer.isRecognitionAvailable(recognizerContext)) {
+            val attempt = attempts.getOrNull(attemptIndex)
+            if (attempt == null || !SpeechRecognizer.isRecognitionAvailable(recognizerContext)) {
                 fallbackAfterSpeechRecognizerFailure(
                     error = SpeechRecognizer.ERROR_CLIENT,
                     elapsedMs = 0L,
@@ -282,33 +405,34 @@ class VoiceAssistantManager(
             }
 
             try {
-                val recognizer = SpeechRecognizer.createSpeechRecognizer(recognizerContext)
-                speechRecognizer = recognizer
-                if (recognizer == null) {
-                    fallbackAfterSpeechRecognizerFailure(
-                        error = SpeechRecognizer.ERROR_CLIENT,
-                        elapsedMs = 0L,
-                        languageCode = languageCode,
-                        scope = scope,
-                        onLaunchSystemRecognizer = onLaunchSystemRecognizer,
-                        onFinalResult = onFinalResult
-                    )
-                    return@post
+                val recognizer = when {
+                    attempt.useOnDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                        SpeechRecognizer.createOnDeviceSpeechRecognizer(recognizerContext)
+                    attempt.component != null ->
+                        SpeechRecognizer.createSpeechRecognizer(recognizerContext, attempt.component)
+                    else ->
+                        SpeechRecognizer.createSpeechRecognizer(recognizerContext)
                 }
+                speechRecognizer = recognizer
 
                 val listenStartedAtMs = System.currentTimeMillis()
+                var sessionFinished = false
 
                 recognizer.setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {
+                        if (captureGeneration != activeCaptureGeneration || sessionFinished) return
                         _isListening.value = true
+                        _isTranscribing.value = false
                         _voiceError.value = null
                     }
 
                     override fun onBeginningOfSpeech() {
+                        if (captureGeneration != activeCaptureGeneration || sessionFinished) return
                         _isListening.value = true
                     }
 
                     override fun onRmsChanged(rmsdB: Float) {
+                        if (captureGeneration != activeCaptureGeneration || sessionFinished) return
                         val normalized = ((rmsdB + 2f) / 12f).coerceIn(0.1f, 1f)
                         _audioLevel.value = normalized
                     }
@@ -316,15 +440,21 @@ class VoiceAssistantManager(
                     override fun onBufferReceived(buffer: ByteArray?) {}
 
                     override fun onEndOfSpeech() {
+                        if (captureGeneration != activeCaptureGeneration || sessionFinished) return
                         _isListening.value = false
+                        _isTranscribing.value = true
                         _audioLevel.value = 0f
                     }
 
                     override fun onError(error: Int) {
+                        if (captureGeneration != activeCaptureGeneration || sessionFinished) return
+                        sessionFinished = true
+
                         val currentPartial = _partialTranscript.value.trim()
                         if (currentPartial.isNotBlank()) {
                             destroyActiveRecognizer()
                             _isListening.value = false
+                            _isTranscribing.value = false
                             _audioLevel.value = 0f
                             _partialTranscript.value = ""
                             onFinalTranscriptCallback?.invoke(currentPartial)
@@ -332,6 +462,7 @@ class VoiceAssistantManager(
                         }
 
                         destroyActiveRecognizer()
+                        _isTranscribing.value = false
 
                         if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                             _isListening.value = false
@@ -352,18 +483,32 @@ class VoiceAssistantManager(
                         }
 
                         val elapsedMs = System.currentTimeMillis() - listenStartedAtMs
-                        val isLocaleOrFastClientError = error == 12 || error == 13 ||
-                            (error == SpeechRecognizer.ERROR_CLIENT && elapsedMs < 1000L)
-                        if (!useDeviceDefaultLocale && isLocaleOrFastClientError) {
-                            Log.w(TAG, "SpeechRecognizer error ($error) with explicit locale; retrying with device default locale.")
-                            startInAppSpeechRecognizer(
-                                languageCode = languageCode,
-                                scope = scope,
-                                activityContext = activityContext,
-                                useDeviceDefaultLocale = true,
-                                onLaunchSystemRecognizer = onLaunchSystemRecognizer,
-                                onFinalResult = onFinalResult
-                            )
+                        val isBindingOrLocaleFailure = error == 12 || error == 13 ||
+                            error == SpeechRecognizer.ERROR_CLIENT ||
+                            error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                            error == SpeechRecognizer.ERROR_SERVER ||
+                            error == SpeechRecognizer.ERROR_NETWORK ||
+                            error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
+                            (error == SpeechRecognizer.ERROR_AUDIO && elapsedMs < 1500L) ||
+                            ((error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) && elapsedMs < 1400L)
+
+                        if (isBindingOrLocaleFailure && attemptIndex + 1 < attempts.size) {
+                            Log.w(TAG, "SpeechRecognizer error ($error) after ${elapsedMs}ms; retrying with candidate ${attemptIndex + 1}.")
+                            val retryDelay = if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 120L else 30L
+                            mainHandler.postDelayed({
+                                if (captureGeneration == activeCaptureGeneration && !stopCaptureRequested) {
+                                    startInAppSpeechRecognizer(
+                                        languageCode = languageCode,
+                                        scope = scope,
+                                        activityContext = activityContext,
+                                        attempts = attempts,
+                                        attemptIndex = attemptIndex + 1,
+                                        captureGeneration = captureGeneration,
+                                        onLaunchSystemRecognizer = onLaunchSystemRecognizer,
+                                        onFinalResult = onFinalResult
+                                    )
+                                }
+                            }, retryDelay)
                             return
                         }
 
@@ -378,10 +523,13 @@ class VoiceAssistantManager(
                     }
 
                     override fun onResults(results: Bundle?) {
+                        if (captureGeneration != activeCaptureGeneration || sessionFinished) return
+                        sessionFinished = true
                         val bestMatch = extractTranscriptFromBundle(results)
                         val currentPartial = _partialTranscript.value.trim()
                         val finalQuery = bestMatch.ifBlank { currentPartial }
                         destroyActiveRecognizer()
+                        _isTranscribing.value = false
 
                         if (finalQuery.isNotBlank()) {
                             _isListening.value = false
@@ -405,6 +553,7 @@ class VoiceAssistantManager(
                     }
 
                     override fun onPartialResults(partialResults: Bundle?) {
+                        if (captureGeneration != activeCaptureGeneration || sessionFinished) return
                         val latest = extractTranscriptFromBundle(partialResults)
                         if (latest.isNotBlank()) {
                             _partialTranscript.value = latest
@@ -416,21 +565,35 @@ class VoiceAssistantManager(
 
                 val intent = buildSystemSpeechIntent(
                     languageCode = languageCode,
-                    useDeviceDefaultLocale = useDeviceDefaultLocale
+                    useDeviceDefaultLocale = attempt.useDeviceDefaultLocale
                 )
                 _isListening.value = true
+                _isTranscribing.value = false
                 recognizer.startListening(intent)
             } catch (e: Exception) {
-                Log.w(TAG, "SpeechRecognizer start failed (${e.message}), switching to fallback capture.")
+                Log.w(TAG, "SpeechRecognizer start failed (${e.message}), trying next candidate.")
                 destroyActiveRecognizer()
-                fallbackAfterSpeechRecognizerFailure(
-                    error = SpeechRecognizer.ERROR_CLIENT,
-                    elapsedMs = 0L,
-                    languageCode = languageCode,
-                    scope = scope,
-                    onLaunchSystemRecognizer = onLaunchSystemRecognizer,
-                    onFinalResult = onFinalResult
-                )
+                if (attemptIndex + 1 < attempts.size) {
+                    startInAppSpeechRecognizer(
+                        languageCode = languageCode,
+                        scope = scope,
+                        activityContext = activityContext,
+                        attempts = attempts,
+                        attemptIndex = attemptIndex + 1,
+                        captureGeneration = captureGeneration,
+                        onLaunchSystemRecognizer = onLaunchSystemRecognizer,
+                        onFinalResult = onFinalResult
+                    )
+                } else {
+                    fallbackAfterSpeechRecognizerFailure(
+                        error = SpeechRecognizer.ERROR_CLIENT,
+                        elapsedMs = 0L,
+                        languageCode = languageCode,
+                        scope = scope,
+                        onLaunchSystemRecognizer = onLaunchSystemRecognizer,
+                        onFinalResult = onFinalResult
+                    )
+                }
             }
         }
     }
@@ -443,11 +606,12 @@ class VoiceAssistantManager(
         onLaunchSystemRecognizer: ((Intent) -> Boolean)?,
         onFinalResult: (String) -> Unit
     ) {
-        val canUseCloudWav = hasCloudAudioTranscriptionCapability()
+        _isTranscribing.value = false
 
-        // On standalone physical devices where App Check debug token is not injected and no custom
-        // REST key is set, launch Android's native system speech recognizer sheet directly.
-        if (!canUseCloudWav && onLaunchSystemRecognizer != null) {
+        // Always prefer launching Android's native system speech recognizer sheet on physical devices
+        // whenever in-app background RecognitionService binding fails or cannot hear speech cleanly,
+        // rather than silently recording post-speech room silence via AudioRecord.
+        if (onLaunchSystemRecognizer != null) {
             _isListening.value = false
             _audioLevel.value = 0f
             _partialTranscript.value = ""
@@ -461,22 +625,23 @@ class VoiceAssistantManager(
             }
         }
 
-        if (!canUseCloudWav && elapsedMs > 1800L &&
-            (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
-        ) {
-            _isListening.value = false
-            _audioLevel.value = 0f
-            _partialTranscript.value = ""
-            _voiceError.value = if (languageCode.equals("hi", ignoreCase = true)) {
-                "आवाज़ स्पष्ट सुनाई नहीं दी। कृपया माइक दबाकर स्पष्ट बोलें या नीचे अपना प्रश्न टाइप करें।"
-            } else {
-                "Could not hear or interpret speech clearly. Please tap the mic and speak clearly, or type your question below."
-            }
+        val canUseCloudWav = hasCloudAudioTranscriptionCapability()
+        // Only fall back to direct AudioRecord + Gemini WAV capture when no system voice sheet exists
+        // and the previous SpeechRecognizer did not already spend >1.8s failing after the user stopped speaking.
+        if (canUseCloudWav && elapsedMs < 1800L) {
+            Log.w(TAG, "SpeechRecognizer error ($error); switching to direct AudioRecord + Gemini transcription.")
+            launchDirectOmniVoiceCapture(languageCode, scope, onLaunchSystemRecognizer, onFinalResult)
             return
         }
 
-        Log.w(TAG, "SpeechRecognizer error ($error); switching to direct AudioRecord + Gemini transcription.")
-        launchDirectOmniVoiceCapture(languageCode, scope, onLaunchSystemRecognizer, onFinalResult)
+        _isListening.value = false
+        _audioLevel.value = 0f
+        _partialTranscript.value = ""
+        _voiceError.value = if (languageCode.equals("hi", ignoreCase = true)) {
+            "आवाज़ स्पष्ट सुनाई नहीं दी। कृपया माइक दबाकर स्पष्ट बोलें या नीचे अपना प्रश्न टाइप करें।"
+        } else {
+            "Could not hear or interpret speech clearly. Please tap the mic and speak clearly, or type your question below."
+        }
     }
 
     internal fun launchDirectOmniVoiceCapture(
@@ -559,6 +724,9 @@ class VoiceAssistantManager(
         var maxAmplitude = 0
         var audioRecord: AudioRecord? = null
 
+        // Allow Android AudioFlinger to release any previously closed SpeechRecognizer HAL session
+        delay(160L)
+
         try {
             val minBuf = AudioRecord.getMinBufferSize(
                 RECORD_SAMPLE_RATE_HZ,
@@ -567,7 +735,7 @@ class VoiceAssistantManager(
             )
             if (minBuf > 0) {
                 val rec = AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    MediaRecorder.AudioSource.MIC,
                     RECORD_SAMPLE_RATE_HZ,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
@@ -579,7 +747,7 @@ class VoiceAssistantManager(
                 } else {
                     rec.release()
                     val fallbackRec = AudioRecord(
-                        MediaRecorder.AudioSource.MIC,
+                        MediaRecorder.AudioSource.VOICE_RECOGNITION,
                         RECORD_SAMPLE_RATE_HZ,
                         AudioFormat.CHANNEL_IN_MONO,
                         AudioFormat.ENCODING_PCM_16BIT,
@@ -608,7 +776,7 @@ class VoiceAssistantManager(
             var speechStartedAt = 0L
             var lastSpeechAt = 0L
             var step = 0
-            var baselineNoiseFloor = 220.0
+            var baselineNoiseFloor = 180.0
 
             while (isScopeActive && !stopCaptureRequested && (System.currentTimeMillis() - startTime) < maxDurationMs) {
                 val readCount = rec.read(buffer, 0, buffer.size)
@@ -627,11 +795,11 @@ class VoiceAssistantManager(
                     val now = System.currentTimeMillis()
                     val elapsed = now - startTime
 
-                    // Calibrate ambient noise floor during the first 260ms while ignoring hardware mic-open pop
-                    if (elapsed < 260L) {
-                        baselineNoiseFloor = (baselineNoiseFloor * 0.7 + rms.coerceIn(120.0, 1100.0) * 0.3)
+                    // Calibrate ambient noise floor conservatively so speaking early does not mask speech
+                    if (elapsed < 220L) {
+                        baselineNoiseFloor = (baselineNoiseFloor * 0.75 + rms.coerceIn(100.0, 420.0) * 0.25)
                     } else {
-                        val speechThreshold = (baselineNoiseFloor * 1.75).coerceIn(320.0, 1600.0)
+                        val speechThreshold = (baselineNoiseFloor * 1.65).coerceIn(240.0, 900.0)
                         if (rms > speechThreshold) {
                             if (speechStartedAt == 0L) speechStartedAt = now
                             lastSpeechAt = now
@@ -823,29 +991,40 @@ class VoiceAssistantManager(
 
     fun stopListening() {
         stopCaptureRequested = true
+        val genAtStop = activeCaptureGeneration
         mainHandler.post {
             val capturedSoFar = _partialTranscript.value.trim()
-            try {
-                speechRecognizer?.stopListening()
-            } catch (_: Exception) {}
-            if (activeListenJob == null || activeListenJob?.isActive != true) {
-                if (capturedSoFar.isNotBlank()) {
-                    mainHandler.postDelayed({
-                        val remainingPartial = _partialTranscript.value.trim()
+            val hasRecognizer = speechRecognizer != null
+            if (hasRecognizer && (activeListenJob == null || activeListenJob?.isActive != true)) {
+                _isListening.value = false
+                _audioLevel.value = 0f
+                _isTranscribing.value = true
+                try {
+                    speechRecognizer?.stopListening()
+                } catch (_: Exception) {}
+                mainHandler.postDelayed({
+                    if (genAtStop == activeCaptureGeneration && speechRecognizer != null) {
+                        val remainingPartial = _partialTranscript.value.trim().ifBlank { capturedSoFar }
+                        destroyActiveRecognizer()
+                        _isListening.value = false
+                        _isTranscribing.value = false
+                        _audioLevel.value = 0f
+                        _partialTranscript.value = ""
                         if (remainingPartial.isNotBlank()) {
-                            destroyActiveRecognizer()
-                            _isListening.value = false
-                            _audioLevel.value = 0f
-                            _partialTranscript.value = ""
                             onFinalTranscriptCallback?.invoke(remainingPartial)
-                        } else {
-                            _isListening.value = false
-                            _audioLevel.value = 0f
                         }
-                    }, 450L)
-                } else {
-                    _isListening.value = false
-                    _audioLevel.value = 0f
+                    } else {
+                        _isTranscribing.value = false
+                    }
+                }, 1_600L)
+            } else {
+                try {
+                    speechRecognizer?.stopListening()
+                } catch (_: Exception) {}
+                _isListening.value = false
+                _audioLevel.value = 0f
+                if (activeListenJob?.isActive != true) {
+                    _isTranscribing.value = false
                 }
             }
         }

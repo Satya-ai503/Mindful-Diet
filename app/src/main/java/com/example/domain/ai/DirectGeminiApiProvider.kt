@@ -35,7 +35,7 @@ class DirectGeminiApiProvider(
         }
 
         val prompt = buildString {
-            appendLine("You are the AI food-fit assessment specialist for NutriBites.")
+            appendLine("You are the AI food-fit assessment specialist for Ahar Kosh.")
             appendLine("Analyze the following query submitted by the user:")
             appendLine("Food query: \"${request.query}\"")
             if (request.mealContext != null) {
@@ -76,7 +76,7 @@ class DirectGeminiApiProvider(
         }
 
         val prompt = buildString {
-            appendLine("You are an expert Indian culinary chef and nutritionist for NutriBites.")
+            appendLine("You are an expert Indian culinary chef and nutritionist for Ahar Kosh.")
             appendLine("Generate EXACTLY $count distinct, authentic Indian recipes matching EVERY user constraint below.")
             appendLine("Non-negotiable strict constraints:")
             appendLine("- Return EXACTLY $count different recipes in the \"recipes\" array.")
@@ -119,7 +119,7 @@ class DirectGeminiApiProvider(
             .takeLast(8)
 
         val chatPrompt = buildString {
-            appendLine("System: You are the NutriBites Chef and Ayurvedic Nutritionist.")
+            appendLine("System: You are the Ahar Kosh Chef and Ayurvedic Nutritionist.")
             appendLine("CRITICAL RULE: Directly and specifically answer the User's latest question below.")
             appendLine("Provide concise, grounded, practical advice tailored to the user profile below:")
             appendLine(context)
@@ -156,7 +156,7 @@ class DirectGeminiApiProvider(
         }
 
         val prompt = buildString {
-            appendLine("You are a clinical nutritionist and ICMR-NIN Indian food composition specialist for NutriBites.")
+            appendLine("You are a clinical nutritionist and ICMR-NIN Indian food composition specialist for Ahar Kosh.")
             appendLine("Estimate accurate nutritional values per 100g of the following prepared meal or food item:")
             appendLine("Meal/Dish: \"$mealName\"")
             appendLine("Return a single JSON object with:")

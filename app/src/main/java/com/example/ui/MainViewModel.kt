@@ -58,7 +58,7 @@ data class AiChatUiState(
     val messages: List<ChatMessage> = listOf(
         ChatMessage(
             isFromUser = false,
-            text = "Namaste! I am your NutriBites Chef & Ayurvedic Guide. Ask me about recipe adjustments, Ayurvedic properties, or smart ingredient substitutions."
+            text = "Namaste! I am your Ahar Kosh Chef & Ayurvedic Guide. Ask me about recipe adjustments, Ayurvedic properties, or smart ingredient substitutions."
         )
     ),
     val isLoading: Boolean = false,
@@ -333,9 +333,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // If chat has the default greeting, update to match language
         if (_chatUiState.value.messages.size == 1 && !_chatUiState.value.messages[0].isFromUser) {
             val greeting = if (lang == AppLanguage.HINDI) {
-                "नमस्ते! मैं आपका न्यूट्रीबाइट्स शेफ और आयुर्वेदिक मार्गदर्शक हूँ। मुझसे किसी भी रेसिपी, आयुर्वेदिक गुण या सामग्री के स्वस्थ विकल्पों के बारे में पूछें।"
+                "नमस्ते! मैं आपका आहार कोष शेफ और आयुर्वेदिक मार्गदर्शक हूँ। मुझसे किसी भी रेसिपी, आयुर्वेदिक गुण या सामग्री के स्वस्थ विकल्पों के बारे में पूछें।"
             } else {
-                "Namaste! I am your NutriBites Chef & Ayurvedic Guide. Ask me about recipe adjustments, Ayurvedic properties, or smart ingredient substitutions."
+                "Namaste! I am your Ahar Kosh Chef & Ayurvedic Guide. Ask me about recipe adjustments, Ayurvedic properties, or smart ingredient substitutions."
             }
             _chatUiState.value = _chatUiState.value.copy(
                 messages = listOf(ChatMessage(isFromUser = false, text = greeting))
@@ -771,7 +771,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             loadLocalTodayState(target.userId, _currentDate.value)
             if (completeOnboarding) {
                 _currentDestination.value = AppDestination.HOME
-                showMessage("Onboarding complete! Welcome to NutriBites.")
+                showMessage("Onboarding complete! Welcome to Ahar Kosh.")
             }
             val synced = withContext(Dispatchers.IO) {
                 dietRepo.syncProfileToCloud(target)
@@ -1471,7 +1471,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val trimmed = query.trim()
         val currentState = _omniVoiceState.value
         val recipe = currentState.activeRecipe
-        if (trimmed.isBlank()) return
+        if (trimmed.isBlank() || currentState.isThinking) return
         if (!currentState.isGeneralMode && recipe == null) return
 
         voiceAssistantManager.stopListening()
@@ -1561,6 +1561,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _omniVoiceState.value = _omniVoiceState.value.copy(errorMessage = null)
             _pendingVoiceTranscript.value = cleaned
         }
+    }
+
+    fun onSystemVoiceCaptureFailed() {
+        val msg = if (_currentLanguage.value == AppLanguage.HINDI) {
+            "आवाज़ स्पष्ट सुनाई नहीं दी। कृपया माइक दबाकर स्पष्ट बोलें या नीचे अपना प्रश्न टाइप करें।"
+        } else {
+            "Could not hear or interpret speech clearly. Please tap the mic and speak clearly, or type your question below."
+        }
+        _omniVoiceState.value = _omniVoiceState.value.copy(errorMessage = msg)
     }
 
     fun updatePendingVoiceTranscript(edited: String) {
@@ -1660,7 +1669,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 feedbackRepo.submitFeedback(feedback)
-                _snackbarMessage.value = "Thank you! Your feedback helps NutriBites improve."
+                _snackbarMessage.value = "Thank you! Your feedback helps Ahar Kosh improve."
                 onComplete(true)
             } catch (_: Exception) {
                 _snackbarMessage.value = "Feedback saved locally."

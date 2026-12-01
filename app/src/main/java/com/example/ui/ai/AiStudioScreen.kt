@@ -145,7 +145,7 @@ fun AiStudioScreen(
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.ic_mindful_logo),
-                            contentDescription = "NutriBites Logo",
+                            contentDescription = "Ahar Kosh Logo",
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(RoundedCornerShape(10.dp))

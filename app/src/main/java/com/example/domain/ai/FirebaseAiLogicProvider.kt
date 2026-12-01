@@ -196,7 +196,7 @@ class FirebaseAiLogicProvider : AiProvider {
 
     override suspend fun proposeFoodFit(request: AiFoodFitRequest): Result<AiFoodFitProposal> {
         val prompt = buildString {
-            appendLine("You are the AI food-fit assessment specialist for NutriBites.")
+            appendLine("You are the AI food-fit assessment specialist for Ahar Kosh.")
             appendLine("Analyze the following query submitted by the user:")
             appendLine("Food query: \"${request.query}\"")
             if (request.mealContext != null) {
@@ -229,7 +229,7 @@ class FirebaseAiLogicProvider : AiProvider {
         count: Int
     ): Result<List<AiRecipeProposal>> {
         val prompt = buildString {
-            appendLine("You are an expert Indian culinary chef and nutritionist for NutriBites.")
+            appendLine("You are an expert Indian culinary chef and nutritionist for Ahar Kosh.")
             appendLine("Generate EXACTLY $count distinct, authentic Indian recipes matching EVERY user constraint below.")
             appendLine("Non-negotiable strict constraints:")
             appendLine("- Return EXACTLY $count different recipes in the \"recipes\" array.")
@@ -258,7 +258,7 @@ class FirebaseAiLogicProvider : AiProvider {
         context: String
     ): Result<String> {
         val systemText = buildString {
-            appendLine("You are the NutriBites Chef & Ayurvedic Nutrition Guide.")
+            appendLine("You are the Ahar Kosh Chef & Ayurvedic Nutrition Guide.")
             appendLine("CRITICAL RULE: Directly and specifically answer the user's latest question according to what they asked.")
             appendLine("Do NOT give generic template replies or talk about an unrelated dish unless the user asked about that dish.")
             appendLine("Be accurate, practical, warm, and respectful of the user's dietary pattern, allergies, and language.")
@@ -325,7 +325,7 @@ class FirebaseAiLogicProvider : AiProvider {
 
     override suspend fun estimateMealNutrition(mealName: String): Result<AiMealNutritionEstimate> {
         val prompt = buildString {
-            appendLine("You are a clinical nutritionist and ICMR-NIN Indian food composition specialist for NutriBites.")
+            appendLine("You are a clinical nutritionist and ICMR-NIN Indian food composition specialist for Ahar Kosh.")
             appendLine("Estimate accurate nutritional values per 100g of the following prepared meal or food item:")
             appendLine("Meal/Dish: \"$mealName\"")
             appendLine("Provide caloriesPer100g (kcal), proteinPer100g (g), carbsPer100g (g), fatPer100g (g), fiberPer100g (g), category, and gramsPerDefaultUnit.")

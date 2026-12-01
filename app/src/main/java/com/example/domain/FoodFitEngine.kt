@@ -16,7 +16,7 @@ data class FoodFitAssessment(
     val summary: String,
     val bulletPoints: List<String>,
     val allergenWarning: String? = null,
-    val disclaimer: String = "NutriBites provides general dietary wellness information only. Assessments are based solely on available data and cannot guarantee allergen-free preparation or rule out cross-contact; always verify actual prepared and packaged ingredients.",
+    val disclaimer: String = "Ahar Kosh provides general dietary wellness information only. Assessments are based solely on available data and cannot guarantee allergen-free preparation or rule out cross-contact; always verify actual prepared and packaged ingredients.",
     val matchedRestrictions: List<String> = emptyList(),
     val hasInsufficientData: Boolean = false
 )

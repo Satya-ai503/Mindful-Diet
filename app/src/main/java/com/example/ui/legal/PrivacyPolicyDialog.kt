@@ -135,9 +135,9 @@ fun PrivacyPolicyDialog(
                             )
                             Text(
                                 text = if (isHindi)
-                                    "न्यूट्रीबाइट्स आपकी गोपनीयता का सम्मान करता है। आपका स्वास्थ्य डेटा विज्ञापनदाताओं को कभी नहीं बेचा जाता है और सुरक्षित रूप से एन्क्रिप्ट किया जाता है।"
+                                    "आहार कोष आपकी गोपनीयता का सम्मान करता है। आपका स्वास्थ्य डेटा विज्ञापनदाताओं को कभी नहीं बेचा जाता है और सुरक्षित रूप से एन्क्रिप्ट किया जाता है।"
                                 else
-                                    "NutriBites respects your privacy. Your personal nutrition and wellness data is NEVER sold to advertisers or third-party data brokers.",
+                                    "Ahar Kosh respects your privacy. Your personal nutrition and wellness data is NEVER sold to advertisers or third-party data brokers.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -179,9 +179,9 @@ fun PrivacyPolicyDialog(
                         number = "3",
                         title = if (isHindi) "एआई और गूगल जेमिनी का उपयोग" else "Artificial Intelligence & Google Gemini",
                         content = if (isHindi)
-                            "न्यूट्रीबाइट्स आपकी अनुमति से खाद्य विश्लेषण और रेसिपी सुझावों के लिए Google Gemini मॉडल का उपयोग करता है। आपके द्वारा पूछे गए भोजन प्रश्न केवल तुरंत उत्तर देने के लिए प्रोसेस किए जाते हैं। हम आपका व्यक्तिगत स्वास्थ्य डेटा किसी भी बाहरी विज्ञापनदाता या सार्वजनिक एलएलएम प्रशिक्षण के साथ साझा नहीं करते हैं।"
+                            "आहार कोष आपकी अनुमति से खाद्य विश्लेषण और रेसिपी सुझावों के लिए Google Gemini मॉडल का उपयोग करता है। आपके द्वारा पूछे गए भोजन प्रश्न केवल तुरंत उत्तर देने के लिए प्रोसेस किए जाते हैं। हम आपका व्यक्तिगत स्वास्थ्य डेटा किसी भी बाहरी विज्ञापनदाता या सार्वजनिक एलएलएम प्रशिक्षण के साथ साझा नहीं करते हैं।"
                         else
-                            "NutriBites uses Google Gemini models for food-fit analysis and recipe recommendations solely upon your request. AI inference is used in real-time to analyze dish constituents. Your personal health profile is NEVER sold, shared with advertising brokers, or used to train public foundational models."
+                            "Ahar Kosh uses Google Gemini models for food-fit analysis and recipe recommendations solely upon your request. AI inference is used in real-time to analyze dish constituents. Your personal health profile is NEVER sold, shared with advertising brokers, or used to train public foundational models."
                     )
 
                     // Section 4
@@ -211,9 +211,9 @@ fun PrivacyPolicyDialog(
                         number = "6",
                         title = if (isHindi) "संपर्क एवं शिकायत निवारण" else "Contact & Grievance Officer",
                         content = if (isHindi)
-                            "यदि आपके पास इस गोपनीयता नीति या अपने व्यक्तिगत डेटा के संबंध में कोई प्रश्न है, तो आप हमारे शिकायत निवारण अधिकारी से संपर्क कर सकते हैं:\nईमेल: privacy@nutribites.in\nपता: न्यूट्रीबाइट्स प्राइवेट लिमिटेड, नई दिल्ली, भारत।"
+                            "यदि आपके पास इस गोपनीयता नीति या अपने व्यक्तिगत डेटा के संबंध में कोई प्रश्न है, तो आप हमारे शिकायत निवारण अधिकारी से संपर्क कर सकते हैं:\nईमेल: privacy@aharkosh.in\nपता: आहार कोष वेलनेस, नई दिल्ली, भारत।"
                         else
-                            "For any privacy queries, grievance redressal, or data protection concerns, contact our designated Grievance Officer at:\nEmail: privacy@nutribites.in\nAddress: NutriBites Wellness, New Delhi, India."
+                            "For any privacy queries, grievance redressal, or data protection concerns, contact our designated Grievance Officer at:\nEmail: privacy@aharkosh.in\nAddress: Ahar Kosh Wellness, New Delhi, India."
                     )
                 }
 

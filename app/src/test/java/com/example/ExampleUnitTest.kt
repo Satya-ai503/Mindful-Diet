@@ -337,8 +337,8 @@ class ExampleUnitTest {
         assertEquals(com.example.ui.i18n.AppLanguage.ENGLISH, en.language)
         assertEquals(com.example.ui.i18n.AppLanguage.HINDI, hi.language)
 
-        assertEquals("NutriBites", en.appName)
-        assertEquals("न्यूट्रीबाइट्स", hi.appName)
+        assertEquals("Ahar Kosh", en.appName)
+        assertEquals("आहार कोष", hi.appName)
 
         assertEquals("Home", en.navHome)
         assertEquals("होम", hi.navHome)
@@ -940,6 +940,80 @@ class ExampleUnitTest {
         )
         assertTrue(chatRes.isSuccess)
         assertTrue(chatRes.getOrThrow().contains("white sauce pasta", ignoreCase = true))
+    }
+
+    @Test
+    fun testPalakPaneerCookingStepsAndPaneerQueryDisambiguation() = kotlinx.coroutines.runBlocking {
+        val appCheckFailingProvider = object : com.example.domain.ai.AiProvider {
+            override suspend fun proposeFoodFit(request: com.example.domain.ai.AiFoodFitRequest) =
+                Result.failure<com.example.domain.ai.AiFoodFitProposal>(Exception("Firebase App Check token is invalid."))
+
+            override suspend fun proposeRecipes(promptContext: String, count: Int) =
+                Result.failure<List<com.example.domain.ai.AiRecipeProposal>>(Exception("Firebase App Check token is invalid."))
+
+            override suspend fun sendConversationalMessage(
+                history: List<com.example.domain.ai.ChatMessage>,
+                prompt: String,
+                context: String
+            ) = Result.failure<String>(Exception("Firebase App Check token is invalid."))
+        }
+
+        val orchestrator = com.example.domain.ai.AiOrchestrator(
+            context = null,
+            firebaseProvider = appCheckFailingProvider,
+            directProvider = appCheckFailingProvider
+        )
+        val profile = UserProfileEntity(userId = "u_palak", dietaryPattern = "Vegetarian")
+
+        // 1. Asking for Palak Paneer cooking steps must return actual Palak Paneer steps, NOT paneer substitutions
+        val palakReply = orchestrator.voiceChatGeneral(
+            history = emptyList(),
+            query = "tell me the steps for cooking palak paneer",
+            profile = profile,
+            languageCode = "en"
+        ).getOrThrow()
+        assertTrue(palakReply.contains("Palak Paneer", ignoreCase = true))
+        assertTrue(palakReply.contains("Blanch spinach", ignoreCase = true))
+        assertTrue(palakReply.contains("Step 1", ignoreCase = true))
+        assertFalse(palakReply.contains("Great substitutions for paneer", ignoreCase = true))
+
+        // 2. Asking for another paneer dish (e.g., Kadai Paneer) cooking steps must return cooking steps, NOT substitutions
+        val kadaiReply = orchestrator.voiceChatGeneral(
+            history = emptyList(),
+            query = "tell me the steps for cooking kadai paneer",
+            profile = profile,
+            languageCode = "en"
+        ).getOrThrow()
+        assertTrue(kadaiReply.contains("Step 1", ignoreCase = true))
+        assertFalse(kadaiReply.contains("Great substitutions for paneer", ignoreCase = true))
+
+        // 3. Explicitly asking for paneer substitutions must still return paneer substitutions
+        val subReply = orchestrator.voiceChatGeneral(
+            history = emptyList(),
+            query = "Substitutions for paneer",
+            profile = profile,
+            languageCode = "en"
+        ).getOrThrow()
+        assertTrue(subReply.contains("firm tofu", ignoreCase = true))
+
+        // 4. Asking for protein in paneer must return ICMR nutrition facts
+        val proteinReply = orchestrator.voiceChatGeneral(
+            history = emptyList(),
+            query = "how much protein is in paneer?",
+            profile = profile,
+            languageCode = "en"
+        ).getOrThrow()
+        assertTrue(proteinReply.contains("18.3g protein", ignoreCase = true))
+
+        // 5. Phonetic speech-to-text spelling variations across accents must still resolve cleanly
+        val phoneticReply = orchestrator.voiceChatGeneral(
+            history = emptyList(),
+            query = "steps for palak panir",
+            profile = profile,
+            languageCode = "en"
+        ).getOrThrow()
+        assertTrue(phoneticReply.contains("Palak Paneer", ignoreCase = true))
+        assertTrue(phoneticReply.contains("Step 1", ignoreCase = true))
     }
 }
 

@@ -371,7 +371,7 @@ interface AppStrings {
 
 val EnglishStrings: AppStrings = object : AppStrings {
     override val language = AppLanguage.ENGLISH
-    override val appName = "NutriBites"
+    override val appName = "Ahar Kosh"
     override val appTagline = "India-First Wellness & Culturally Rooted Nutrition"
     override val navHome = "Home"
     override val navMeals = "Meals"
@@ -494,7 +494,7 @@ val EnglishStrings: AppStrings = object : AppStrings {
     override val changePassword = "Change Password"
     override val logOut = "Log Out"
     override val deleteAccount = "Delete Account"
-    override val aboutTitle = "About NutriBites"
+    override val aboutTitle = "About Ahar Kosh"
     override val aboutDescription = "India-First Wellness & Culturally Rooted Nutrition powered by ICMR-NIN & Google Gemini AI"
     override val editName = "Edit Display Name"
     override val activeGoals = "Active Goals"
@@ -535,7 +535,7 @@ val EnglishStrings: AppStrings = object : AppStrings {
     override val yesDeleteEverything = "Yes, Delete Everything"
     override val editDisplayNameTitle = "Edit Display Name"
     override val editDisplayNamePrompt = "Enter your name as you would like it to appear on your profile:"
-    override val methodologyIntro = "NutriBites strictly employs deterministic mathematical formulations and official Indian nutrient tables without predictive AI models:"
+    override val methodologyIntro = "Ahar Kosh strictly employs deterministic mathematical formulations and official Indian nutrient tables without predictive AI models:"
     override val methodologyBmrTitle = "1. Basal Metabolic Rate (BMR):"
     override val methodologyBmrDesc = "Calculated via the validated Mifflin-St Jeor equation: BMR = 10×Weight(kg) + 6.25×Height(cm) - 5×Age - 78."
     override val methodologyParTitle = "2. Physical Activity Ratios (PAR):"
@@ -546,7 +546,7 @@ val EnglishStrings: AppStrings = object : AppStrings {
     override val methodologyPortionDesc = "Authentic Indian household conversions tailored by item density (e.g. 1 Katori dal = 180g, 1 Katori rice = 150g, 1 Phulka = 30g). Missing values are displayed as 'Unknown', never zeroed or fabricated."
     override val privacyDataOwnershipTitle = "Privacy & Data Ownership"
     override val privacyDataPoint1 = "1. Personal Data Isolation: Your meal logs, water logs, steps, and profile are associated strictly with your user account ID."
-    override val privacyDataPoint2 = "2. No External AI API Sharing: NutriBites operates 100% deterministically. Your private food, body, or health habits are NEVER dispatched to external Large Language Models or advertising brokers."
+    override val privacyDataPoint2 = "2. No External AI API Sharing: Ahar Kosh operates 100% deterministically. Your private food, body, or health habits are NEVER dispatched to external Large Language Models or advertising brokers."
     override val privacyDataPoint3 = "3. Right to Erasure: You have the unconditional right to erase all your logs, profile, and account data instantly at any time."
 
     override val loginTab = "Login"
@@ -588,7 +588,7 @@ val EnglishStrings: AppStrings = object : AppStrings {
     override val skipBtn = "Skip"
     override val continueBtn = "Continue"
     override val skipOptional = "Skip Optional Info"
-    override val confirmStartDiet = "Confirm & Start NutriBites"
+    override val confirmStartDiet = "Confirm & Start Ahar Kosh"
     override val step1Title = "What are your wellness goals?"
     override val step1Subtitle = "Choose up to 3 goals. At least one non-weight goal is included."
     override val step2Title = "Dietary Pattern & Regional Taste"
@@ -620,9 +620,9 @@ val EnglishStrings: AppStrings = object : AppStrings {
     override val feedbackRatingLabel = "Overall Experience"
     override val feedbackCategoryLabel = "Category"
     override val feedbackTitleHint = "Brief summary (e.g., More regional recipes)"
-    override val feedbackCommentHint = "Tell us what you loved or how we can improve NutriBites..."
+    override val feedbackCommentHint = "Tell us what you loved or how we can improve Ahar Kosh..."
     override val submitFeedbackBtn = "Submit Feedback"
-    override val feedbackSuccessMsg = "Thank you! Your feedback helps NutriBites improve."
+    override val feedbackSuccessMsg = "Thank you! Your feedback helps Ahar Kosh improve."
     override val noFeedbacksYet = "No feedback submitted yet. Be the first to share your thoughts!"
 
     override val privacyPolicyTitle = "Privacy Policy"
@@ -707,7 +707,7 @@ val EnglishStrings: AppStrings = object : AppStrings {
 
 val HindiStrings: AppStrings = object : AppStrings {
     override val language = AppLanguage.HINDI
-    override val appName = "न्यूट्रीबाइट्स"
+    override val appName = "आहार कोष"
     override val appTagline = "भारतीय संस्कृति एवं सचेत पोषण पर आधारित स्वास्थ्य"
     override val navHome = "होम"
     override val navMeals = "भोजन"
@@ -830,7 +830,7 @@ val HindiStrings: AppStrings = object : AppStrings {
     override val changePassword = "पासवर्ड बदलें"
     override val logOut = "लॉग आउट"
     override val deleteAccount = "खाता हटाएं"
-    override val aboutTitle = "न्यूट्रीबाइट्स के बारे में"
+    override val aboutTitle = "आहार कोष के बारे में"
     override val aboutDescription = "भारतीय संस्कृति एवं सचेत पोषण, आईसीएमआर-एनआईएन एवं गूगल जेमिनी एआई द्वारा संचालित"
     override val editName = "नाम बदलें"
     override val activeGoals = "सक्रिय लक्ष्य"
@@ -871,7 +871,7 @@ val HindiStrings: AppStrings = object : AppStrings {
     override val yesDeleteEverything = "हां, सब कुछ हटा दें"
     override val editDisplayNameTitle = "नाम बदलें"
     override val editDisplayNamePrompt = "अपना नाम दर्ज करें जैसा आप अपनी प्रोफ़ाइल पर देखना चाहते हैं:"
-    override val methodologyIntro = "न्यूट्रीबाइट्स बिना किसी काल्पनिक एआई मॉडल के केवल आईसीएमआर के आधिकारिक भारतीय पोषण तालिकाओं और गणितीय सूत्रों का उपयोग करता है:"
+    override val methodologyIntro = "आहार कोष बिना किसी काल्पनिक एआई मॉडल के केवल आईसीएमआर के आधिकारिक भारतीय पोषण तालिकाओं और गणितीय सूत्रों का उपयोग करता है:"
     override val methodologyBmrTitle = "1. बेसल मेटाबोलिक दर (BMR):"
     override val methodologyBmrDesc = "सत्यापित मिफलिन-सेंट जियोर समीकरण द्वारा गणना: BMR = 10×वजन(किग्रा) + 6.25×ऊंचाई(सेमी) - 5×आयु - 78।"
     override val methodologyParTitle = "2. शारीरिक गतिविधि अनुपात (PAR):"
@@ -958,7 +958,7 @@ val HindiStrings: AppStrings = object : AppStrings {
     override val feedbackTitleHint = "संक्षिप्त शीर्षक (जैसे: अधिक क्षेत्रीय व्यंजन)"
     override val feedbackCommentHint = "हमें बताएं कि आपको क्या पसंद आया या हम कैसे सुधार कर सकते हैं..."
     override val submitFeedbackBtn = "प्रतिक्रिया सबमिट करें"
-    override val feedbackSuccessMsg = "धन्यवाद! आपकी प्रतिक्रिया न्यूट्रीबाइट्स को बेहतर बनाने में मदद करती है।"
+    override val feedbackSuccessMsg = "धन्यवाद! आपकी प्रतिक्रिया आहार कोष को बेहतर बनाने में मदद करती है।"
     override val noFeedbacksYet = "अभी तक कोई प्रतिक्रिया नहीं आई है। सबसे पहले अपने विचार साझा करें!"
 
     override val privacyPolicyTitle = "Privacy Policy"

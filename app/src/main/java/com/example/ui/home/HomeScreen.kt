@@ -199,7 +199,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                 }
                 Image(
                     painter = painterResource(id = R.drawable.ic_mindful_logo),
-                    contentDescription = "NutriBites Logo",
+                    contentDescription = "Ahar Kosh Logo",
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(12.dp))

@@ -57,7 +57,11 @@ class AiOrchestrator(
 
             val cookwareList = recipe.cookware.split(",").map { it.trim() }.filter { it.isNotEmpty() }
             val instructionSteps = recipe.instructions.split("|")
-                .map { step -> step.trim().replace(Regex("^Step\\s*\\d+\\s*:\\s*", RegexOption.IGNORE_CASE), "") }
+                .map { step ->
+                    step.trim()
+                        .replace(Regex("^(?:Step\\s*\\d+\\s*:\\s*|\\d+\\.\\s*)", RegexOption.IGNORE_CASE), "")
+                        .trim()
+                }
                 .filter { it.isNotEmpty() }
 
             val proposal = AiRecipeProposal(
@@ -836,11 +840,64 @@ class AiOrchestrator(
         }
     }
 
+    private fun findMatchingPreloadedRecipe(qLower: String): RecipeEntity? {
+        val bilingualAliases = mapOf(
+            "rec_palak_paneer" to listOf("palak paneer", "palak panir", "palak panner", "paalak paneer", "spinach paneer", "पालक पनीर"),
+            "rec_paneer_bhurji_roti" to listOf("paneer bhurji", "panir bhurji", "paneer burji", "पनीर भुर्जी"),
+            "rec_moong_khichdi" to listOf("moong dal khichdi", "moong khichdi", "moong khichadi", "khichdi", "khichadi", "khichri", "kichdi", "मूंग दाल खिचड़ी", "खिचड़ी"),
+            "rec_veg_daliya_khichdi" to listOf("daliya khichdi", "dalia khichdi", "dalia", "broken wheat khichdi", "दलिया खिचड़ी", "दलिया"),
+            "rec_idli_sambar" to listOf("idli sambar", "idli sambhar", "idly sambar", "idli with sambar", "idli", "idly", "sambar", "sambhar", "इडली सांबर", "इडली"),
+            "rec_odia_dalma" to listOf("odia dalma", "oriya dalma", "dalma", "डालमा"),
+            "rec_gujarati_dhokla" to listOf("besan dhokla", "khaman", "dhokla", "dokla", "ढोकला", "खमन"),
+            "rec_maharashtrian_poha" to listOf("kanda batata poha", "kanda poha", "batata poha", "poha", "pohe", "पोहा"),
+            "rec_egg_bhurji_roti" to listOf("egg bhurji", "anda bhurji", "scrambled egg", "अंडा भुर्जी"),
+            "rec_south_pongal" to listOf("ven pongal", "pongal", "पोंगल"),
+            "rec_dal_tadka_jeera_rice" to listOf("dal tadka", "daal tadka", "dal tarka", "jeera rice", "yellow dal", "दाल तड़का", "जीरा राइस"),
+            "rec_besan_chilla" to listOf("besan chilla", "besan cheela", "chilla", "cheela", "chila", "बेसन चीला", "चीला"),
+            "rec_chana_masala_roti" to listOf("chana masala", "channa masala", "chole", "chhole", "चना मसाला", "छोले"),
+            "rec_sprouted_moong_chaat" to listOf("moong chaat", "sprouted moong", "sprouts chaat", "मूंग चाट"),
+            "rec_masala_oats_upma" to listOf("masala oats", "oats upma", "मसाला ओट्स"),
+            "rec_rajma_chawal" to listOf("rajma chawal", "rajma masala", "rajmah", "rajma", "राजमा चावल", "राजमा"),
+            "rec_methi_thepla" to listOf("methi thepla", "thepla", "thepala", "मेथी थेपला", "थेपला")
+        )
+
+        // 1. Exact/distinctive alias phrase match (prefer longest alias match so "daliya khichdi" beats "khichdi")
+        var bestAliasMatch: Pair<Int, RecipeEntity>? = null
+        for (rec in PreloadedData.recipes) {
+            if (qLower.contains(rec.name.lowercase(Locale.ROOT))) {
+                return rec
+            }
+            val aliases = bilingualAliases[rec.recipeId].orEmpty()
+            for (alias in aliases) {
+                if (qLower.contains(alias)) {
+                    if (bestAliasMatch == null || alias.length > bestAliasMatch.first) {
+                        bestAliasMatch = alias.length to rec
+                    }
+                }
+            }
+        }
+        if (bestAliasMatch != null) return bestAliasMatch.second
+
+        // 2. Fallback token overlap on core dish words (excluding generic style/accompaniment words)
+        val fillerTokens = setOf(
+            "desi", "nutritious", "authentic", "steamed", "yellow", "protein", "rich", "spiced",
+            "tangy", "savoury", "south", "style", "gujarati", "punjabi", "maharashtrian",
+            "fresh", "with", "roti", "phulka", "rice", "curd", "chutney", "whole", "wheat",
+            "flattened", "veg", "vegetable", "homestyle", "and"
+        )
+        return PreloadedData.recipes.firstOrNull { rec ->
+            val coreTokens = rec.name.lowercase(Locale.ROOT)
+                .split(Regex("[^a-z]+"))
+                .filter { it.length >= 4 && it !in fillerTokens }
+            coreTokens.isNotEmpty() && coreTokens.all { qLower.contains(it) }
+        }
+    }
+
     /**
      * Synthesizes a direct, question-specific answer tailored to what the user actually asked
-     * (including custom dishes like white sauce pasta, protein/calorie queries, substitutions,
-     * Jain/Ayurvedic guidance, or quick meals) when running on an unverified physical device
-     * where App Check attestation is unavailable.
+     * (including cooking steps for Palak Paneer, custom dishes like white sauce pasta, protein/calorie
+     * queries, substitutions, Jain/Ayurvedic guidance, or quick meals) when running on an unverified
+     * physical device where App Check attestation is unavailable.
      */
     fun buildQueryTargetedCulinaryAnswer(
         query: String,
@@ -854,6 +911,22 @@ class AiOrchestrator(
         val diet = profile?.dietaryPattern?.ifBlank { "Vegetarian" } ?: "Vegetarian"
         val isVegan = diet.equals("Vegan", ignoreCase = true)
         val isJain = diet.equals("Jain", ignoreCase = true)
+
+        val asksSubstitution = qLower.contains("substitut") || qLower.contains("replace") ||
+            qLower.contains("alternative") || qLower.contains("instead") || qLower.contains("swap") ||
+            qLower.contains("विकल्प") || qLower.contains("जगह") || qLower.contains("बदलाव")
+        val asksCookingSteps = qLower.contains("step") || qLower.contains("recipe") ||
+            qLower.contains("how to make") || qLower.contains("how to cook") ||
+            qLower.contains("method") || qLower.contains("instruction") || qLower.contains("make ") ||
+            qLower.contains("cook ") || qLower.contains("prepare") ||
+            qLower.contains("रेसिपी") || qLower.contains("कैसे बना") ||
+            qLower.contains("विधि") || qLower.contains("स्टेप") || qLower.contains("बनाने")
+        val asksNutrition = qLower.contains("calor") || qLower.contains("protein") ||
+            qLower.contains("carb") || qLower.contains("fat") || qLower.contains("nutrit") ||
+            qLower.contains("macro") || qLower.contains("कैलोरी") || qLower.contains("प्रोटीन") ||
+            qLower.contains("पोषण")
+        val mentionsPaneer = qLower.contains("paneer") || qLower.contains("panir") ||
+            qLower.contains("panner") || qLower.contains("पनीर")
 
         // 1. White sauce pasta / pasta recipe request
         if (qLower.contains("pasta") || qLower.contains("पास्ता")) {
@@ -877,21 +950,21 @@ class AiOrchestrator(
             }
         }
 
-        // 2. Check if user named a preloaded recipe or food item specifically
-        val matchedRecipe = PreloadedData.recipes.firstOrNull { rec ->
-            qLower.contains(rec.name.lowercase(Locale.ROOT)) ||
-                rec.name.lowercase(Locale.ROOT).split(" ").filter { it.length > 3 }.all { qLower.contains(it) }
-        }
+        // 2. Check if user named a preloaded recipe specifically (e.g. "palak paneer", "dal tadka", "idli sambar")
+        val matchedRecipe = findMatchingPreloadedRecipe(qLower)
         if (matchedRecipe != null) {
             val validated = convertRecipeEntityToValidatedRecipe(matchedRecipe, profile)
             return buildRecipeGroundedChefFallback(validated, cleanQuery, profile, languageCode)
         }
 
+        // 3. Check if user asked for nutrition facts of a food item in our ICMR catalog
         val matchedFood = PreloadedData.foods.firstOrNull { food ->
             val baseName = food.name.substringBefore("(").trim().lowercase(Locale.ROOT)
-            baseName.length >= 3 && qLower.contains(baseName)
+            val shortToken = baseName.removePrefix("fresh ").removePrefix("boiled ").removePrefix("steamed ").trim()
+            (baseName.length >= 3 && qLower.contains(baseName)) ||
+                (shortToken.length >= 4 && qLower.contains(shortToken))
         }
-        if (matchedFood != null && (qLower.contains("calor") || qLower.contains("protein") || qLower.contains("nutrit") || qLower.contains("कैलोरी") || qLower.contains("प्रोटीन"))) {
+        if (matchedFood != null && asksNutrition) {
             val cal = matchedFood.caloriesPer100g?.toInt() ?: 150
             val pro = matchedFood.proteinPer100g ?: 6f
             val carb = matchedFood.carbsPer100g ?: 22f
@@ -906,8 +979,8 @@ class AiOrchestrator(
             }
         }
 
-        // 3. Paneer substitutions or general substitutions
-        if (qLower.contains("paneer") || qLower.contains("पनीर")) {
+        // 4. Paneer substitutions (ONLY when the user asks for substitutions/alternatives, NOT cooking steps)
+        if (asksSubstitution && mentionsPaneer) {
             return if (isHindi) {
                 "पनीर के स्वस्थ विकल्पों में टोफू (वीगन और कम फैट), भुने हुए चने या राजमा, सोया चंक्स, और मूंग दाल पनीर (चीला/टोफू) शामिल हैं। 100 ग्राम पनीर में लगभग 18 ग्राम प्रोटीन होता है; यदि आप डेयरी-मुक्त विकल्प चाहते हैं तो फर्म टोफू सबसे उत्तम है।"
             } else {
@@ -915,8 +988,19 @@ class AiOrchestrator(
             }
         }
 
-        // 4. Quick high-protein dinner / breakfast / meal ideas
-        if (qLower.contains("dinner") || qLower.contains("breakfast") || qLower.contains("lunch") || qLower.contains("high-protein") || qLower.contains("high protein") || qLower.contains("डिनर") || qLower.contains("नाश्ता")) {
+        // 5. General paneer dishes not in preloaded list (e.g. Kadai Paneer, Paneer Butter Masala, Paneer Tikka)
+        if (mentionsPaneer && asksCookingSteps) {
+            val fatSource = if (isVegan) "1 tsp cold-pressed oil (use firm tofu instead of paneer)" else "1 tsp ghee or oil"
+            val arom = if (isJain) "cumin seeds, grated tomato puree, capsicum, turmeric, coriander powder, and garam masala (no onion or garlic)" else "cumin seeds, sautéed onion, ginger-garlic paste, tomato puree, turmeric, coriander powder, and garam masala"
+            return if (isHindi) {
+                "स्वादिष्ट पनीर करी ($diet) बनाने के चरण: 1. कड़ाही में $fatSource गर्म करके जीरा चटकाएं। 2. टमाटर प्यूरी, हल्दी, धनिया पाउडर और मसाले तेल छोड़ने तक भूनें। 3. आधा कप गर्म पानी डालकर 3-4 मिनट उबालें, फिर 150 ग्राम पनीर के टुकड़े और कसूरी मेथी मिलाएं। 4. धीमी आंच पर 3 मिनट पकाकर गरमागरम रोटी के साथ परोसें।"
+            } else {
+                "Steps to cook a healthy $diet paneer dish: Step 1: Heat $fatSource in a kadai and temper with $arom until fragrant and thick. Step 2: Add half a cup of warm water and salt, simmering for 3 to 4 minutes to form a smooth gravy. Step 3: Gently fold in 150g cubed paneer (or tofu), sprinkle kasuri methi, and simmer for 2 to 3 minutes so the paneer stays soft. Step 4: Garnish with fresh coriander and serve warm with whole-wheat roti."
+            }
+        }
+
+        // 6. Quick high-protein dinner / breakfast / meal ideas
+        if (!asksCookingSteps && (qLower.contains("dinner") || qLower.contains("breakfast") || qLower.contains("lunch") || qLower.contains("high-protein") || qLower.contains("high protein") || qLower.contains("डिनर") || qLower.contains("नाश्ता"))) {
             return if (isHindi) {
                 "आपके $diet आहार के लिए 20 मिनट में बनने वाले उच्च-प्रोटीन विकल्प: 1. मूंग दाल और पनीर/टोफू स्टफ्ड चीला पुदीना चटनी के साथ (लगभग 18g प्रोटीन), 2. पालक तूर दाल तड़का और मल्टीग्रेन रोटी, या 3. भुने चने, अंकुरित मूंग और सब्जियों का गर्म सलाद।"
             } else {
@@ -924,7 +1008,7 @@ class AiOrchestrator(
             }
         }
 
-        // 5. Jain / Ayurvedic digestion tips
+        // 7. Jain / Ayurvedic digestion tips
         if (qLower.contains("jain") || qLower.contains("ayurved") || qLower.contains("digest") || qLower.contains("जैन") || qLower.contains("आयुर्वेद") || qLower.contains("पाचन")) {
             return if (isHindi) {
                 "जैन और आयुर्वेदिक पाचन संतुलन के लिए: प्याज-लहसुन की जगह भुना जीरा, सोंठ (या ताज़ा अदरक यदि अनुमत हो), सौंफ और चुटकी भर हींग का तड़का लगाएं। भोजन के साथ छाछ में भुना जीरा लें और सूर्यास्त के आस-पास हल्का, ताज़ा पका भोजन करें जिससे अग्नि (पाचन शक्ति) मजबूत रहे।"
@@ -933,30 +1017,31 @@ class AiOrchestrator(
             }
         }
 
-        // 6. General recipe request ("recipe", "how to make", "how to cook")
-        if (qLower.contains("recipe") || qLower.contains("how to make") || qLower.contains("how to cook") || qLower.contains("रेसिपी") || qLower.contains("कैसे बनाएं")) {
-            if (activeRecipe != null && !qLower.contains("for ")) {
+        // 8. General recipe / cooking steps request ("steps for", "recipe", "how to make", "how to cook")
+        if (asksCookingSteps) {
+            val explicitlyNamesAnotherDish = qLower.contains(" for ") || qLower.contains(" of ") || qLower.contains(" to cook ") || qLower.contains(" to make ")
+            if (activeRecipe != null && !explicitlyNamesAnotherDish) {
                 return buildRecipeGroundedChefFallback(activeRecipe, cleanQuery, profile, languageCode)
             }
             val dishTopic = cleanQuery
-                .replace(Regex("(?i)(give me a|give me|simple|healthy|quick|recipe for|recipe of|recipe|how to make|how to cook)"), "")
+                .replace(Regex("(?i)(tell me|give me a|give me|what are|the steps for cooking|the steps for making|the steps to cook|the steps to make|steps for cooking|steps for|steps to cook|steps to make|simple|healthy|quick|recipe for|recipe of|recipe|how to make|how to cook)"), "")
                 .trim()
                 .ifBlank { "Balanced Indian Meal" }
             val arom = if (isJain) "cumin seeds, a pinch of hing, and green chilli (no onion or garlic)" else "cumin seeds, finely chopped ginger-garlic, and sautéed onions"
             val fatSource = if (isVegan) "1 teaspoon cold-pressed sesame or olive oil" else "1 teaspoon cow's ghee or cold-pressed oil"
             return if (isHindi) {
-                "$dishTopic बनाने की सरल और स्वस्थ विधि ($diet): कड़ाही में $fatSource गर्म करें और जीरा, हल्दी, धनिया पाउडर व ताज़ी मौसमी सब्जियां डालकर मध्यम आंच पर 8-10 मिनट पकाएं। प्रोटीन और फाइबर के लिए इसमें दाल, पनीर या टोफू मिलाएं और अंत में नींबू का रस व हरा धनिया डालकर गरमागरम परोसें।"
+                "$dishTopic बनाने की सरल और स्वस्थ विधि ($diet): 1. कड़ाही में $fatSource गर्म करें और जीरा, हल्दी व धनिया पाउडर डालकर भूनें। 2. मुख्य सामग्री और ताज़ी मौसमी सब्जियां डालकर मध्यम आंच पर 8-10 मिनट पकाएं। 3. प्रोटीन के लिए दाल, पनीर या टोफू मिलाएं और अंत में नींबू का रस व हरा धनिया डालकर गरमागरम परोसें।"
             } else {
-                "To make a healthy $diet $dishTopic: Heat $fatSource in a pan, temper with $arom, and sauté your base ingredients with turmeric, roasted coriander, and black pepper on medium heat for 8 to 10 minutes. Simmer with a splash of water or stock until tender, and finish with fresh coriander and lemon juice for optimal nutrient absorption."
+                "Steps to make a healthy $diet $dishTopic: Step 1: Heat $fatSource in a pan and temper with $arom until fragrant. Step 2: Add your main ingredients along with turmeric, roasted coriander, and black pepper, sautéing on medium heat for 8 to 10 minutes. Step 3: Simmer with a splash of water or stock until tender and flavorful. Step 4: Finish with fresh coriander and lemon juice and serve warm."
             }
         }
 
-        // 7. If an active recipe is open and the question is about "this dish" / "here", use recipe fallback
-        if (activeRecipe != null && (qLower.contains("this") || qLower.contains("here") || qLower.contains("step") || qLower.contains("substitut"))) {
+        // 9. If an active recipe is open and the question is about "this dish" / "here", use recipe fallback
+        if (activeRecipe != null && (qLower.contains("this") || qLower.contains("here") || qLower.contains("substitut"))) {
             return buildRecipeGroundedChefFallback(activeRecipe, cleanQuery, profile, languageCode)
         }
 
-        // 8. General nutrition / wellness answer tailored to the user's query
+        // 10. General nutrition / wellness answer tailored to the user's query
         return if (isHindi) {
             "आपके प्रश्न (\"$cleanQuery\") के लिए $diet आहार और आईसीएमआर (ICMR-NIN) दिशानिर्देशों के अनुसार: अपनी थाली में आधी मात्रा मौसमी सब्जियों व सलाद, एक-चौथाई प्रोटीन (दाल, चना, पनीर या टोफू) और एक-चौथाई साबुत अनाज (रोटी, ब्राउन राइस या मिलेट्स) की रखें। पाचन के लिए भोजन ताज़ा पकाएं और पर्याप्त पानी पिएं।"
         } else {
@@ -977,15 +1062,30 @@ class AiOrchestrator(
         val qLower = query.lowercase(Locale.ROOT)
         val isHindi = languageCode.equals("hi", ignoreCase = true)
         val mainIngredients = recipe.ingredients.take(4).joinToString(", ") { it.name }
-        val firstStep = recipe.instructions.firstOrNull() ?: "prepare the base ingredients gently on medium flame"
-        val lastStep = recipe.instructions.lastOrNull() ?: "simmer until aromatic and serve warm"
+        val formattedSteps = recipe.instructions
+            .mapIndexed { idx, step ->
+                val cleanStep = step.trim()
+                    .replace(Regex("^(?:Step\\s*\\d+\\s*:\\s*|\\d+\\.\\s*)", RegexOption.IGNORE_CASE), "")
+                    .trim()
+                    .trimEnd('.')
+                if (isHindi) "चरण ${idx + 1}: $cleanStep." else "Step ${idx + 1}: $cleanStep."
+            }
+            .joinToString(" ")
         val cookwareStr = recipe.cookware.joinToString(", ").ifBlank { "Kadai or pan" }
         val calStr = recipe.caloriesPerServing?.toInt()?.toString() ?: "240"
         val proStr = recipe.proteinPerServing?.toString() ?: "9.5"
         val dietStr = profile?.dietaryPattern ?: "Vegetarian"
+        val dietNoteEn = if (recipe.validationStatus == ValidationStatus.BLOCKED && recipe.substitutionDiffs.isNotEmpty()) {
+            val swaps = recipe.substitutionDiffs.joinToString("; ") { "swap ${it.originalIngredient} for ${it.substitutedIngredient}" }
+            " Note for your $dietStr plan: $swaps."
+        } else ""
+        val dietNoteHi = if (recipe.validationStatus == ValidationStatus.BLOCKED && recipe.substitutionDiffs.isNotEmpty()) {
+            val swaps = recipe.substitutionDiffs.joinToString("; ") { "${it.originalIngredient} की जगह ${it.substitutedIngredient}" }
+            " आपके $dietStr आहार के लिए सुझाव: $swaps उपयोग करें।"
+        } else ""
 
         return when {
-            qLower.contains("substitut") || qLower.contains("replace") || qLower.contains("विकल्प") || qLower.contains("बदलाव") || qLower.contains("जगह") -> {
+            qLower.contains("substitut") || qLower.contains("replace") || qLower.contains("alternative") || qLower.contains("विकल्प") || qLower.contains("बदलाव") || qLower.contains("जगह") -> {
                 val diffText = recipe.substitutionDiffs.firstOrNull()?.let {
                     "${it.originalIngredient} with ${it.substitutedIngredient}"
                 } ?: recipe.substitutions.firstOrNull()
@@ -1002,12 +1102,12 @@ class AiOrchestrator(
                     "From an Ayurvedic perspective, ${recipe.name} supports gentle agni and digestive comfort. Combining $mainIngredients with warming spices like turmeric and cumin helps balance Vata and Kapha when enjoyed warm."
                 }
             }
-            qLower.contains("step") || qLower.contains("cook") || qLower.contains("how") || qLower.contains("time") || qLower.contains("कैसे") || qLower.contains("विधि") || qLower.contains("स्टेप") || qLower.contains("पका") -> {
+            qLower.contains("step") || qLower.contains("cook") || qLower.contains("how") || qLower.contains("method") || qLower.contains("recipe") || qLower.contains("time") || qLower.contains("कैसे") || qLower.contains("विधि") || qLower.contains("स्टेप") || qLower.contains("पका") || qLower.contains("बनाने") -> {
                 val totalMins = recipe.prepTimeMinutes + recipe.cookTimeMinutes
                 if (isHindi) {
-                    "${recipe.name} बनाने में लगभग $totalMins मिनट लगते हैं और इसके लिए $cookwareStr का उपयोग करें। सबसे पहले, $firstStep, और अंत में $lastStep।"
+                    "${recipe.name} बनाने की विधि (लगभग $totalMins मिनट, बर्तन: $cookwareStr): $formattedSteps$dietNoteHi"
                 } else {
-                    "${recipe.name} takes about $totalMins minutes using your $cookwareStr. Start by making sure you $firstStep, then cook on medium heat and $lastStep so the spices bloom without burning."
+                    "Here are the steps to cook ${recipe.name} (about $totalMins minutes using $cookwareStr): $formattedSteps$dietNoteEn"
                 }
             }
             qLower.contains("calor") || qLower.contains("protein") || qLower.contains("macro") || qLower.contains("nutrit") || qLower.contains("कैलोरी") || qLower.contains("प्रोटीन") || qLower.contains("पोषण") -> {
