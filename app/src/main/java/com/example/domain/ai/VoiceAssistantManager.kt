@@ -156,7 +156,7 @@ class VoiceAssistantManager(
         return OmniVoiceApiKeyManager.getDisplayMaskedKey(context)
     }
 
-    private data class RecognizerAttempt(
+    internal data class RecognizerAttempt(
         val component: ComponentName? = null,
         val useOnDevice: Boolean = false,
         val useDeviceDefaultLocale: Boolean = false
@@ -377,7 +377,7 @@ class VoiceAssistantManager(
         }, startDelay)
     }
 
-    private fun startInAppSpeechRecognizer(
+    internal fun startInAppSpeechRecognizer(
         languageCode: String,
         scope: CoroutineScope,
         activityContext: Context?,
