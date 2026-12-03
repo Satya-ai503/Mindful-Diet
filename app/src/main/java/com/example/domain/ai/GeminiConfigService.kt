@@ -1,7 +1,7 @@
 package com.example.domain.ai
 
 /**
- * Centralized configuration service for Google Gemini models used in NutriBites.
+ * Centralized configuration service for Google Gemini models used in Ahar Kosh.
  * Ensures consistent model selection, fallback routing, and inference parameters.
  */
 object GeminiConfigService {

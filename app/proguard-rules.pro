@@ -1,4 +1,4 @@
-# Production R8 / ProGuard rules for NutriBites
+# Production R8 / ProGuard rules for Ahar Kosh
 
 # Preserve readable line numbers for production crash diagnostics
 -keepattributes SourceFile,LineNumberTable
