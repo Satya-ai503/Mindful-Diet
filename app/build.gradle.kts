@@ -125,6 +125,13 @@ secrets {
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.IGNORE }
 
+val cleanStaleLogoPng = tasks.register<Delete>("cleanStaleLogoPng") {
+  delete(layout.projectDirectory.file("src/main/res/drawable-nodpi/ic_mindful_logo.png"))
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+  dependsOn(cleanStaleLogoPng)
+}
+
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
